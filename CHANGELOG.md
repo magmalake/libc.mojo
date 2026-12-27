@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1 - 2026-12-26
+
+- The package is Mojo source instead of a precompiled file, so it works with any
+  Mojo from 1.3.0 up, and one package covers every platform. The declarations
+  are the same as in 0.1.0.
+
 ## 0.1.0 - 2026-12-26
 
 - First version: files, sockets, name lookup, epoll and kqueue, memory
