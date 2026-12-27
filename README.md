@@ -61,4 +61,5 @@ two of them clash, and what doesn't:
   them as plain pointers.
 - It covers what several Mojo libraries already share, not all of libc.
 
-Built for Mojo 1.3.0, on linux-64 and osx-arm64.
+The package is Mojo source, so it works with any Mojo from 1.3.0 up, on Linux
+(x86-64 and arm64) and macOS (arm64). It is tested with Mojo 1.3.0.

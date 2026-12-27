@@ -1,0 +1,34 @@
+# The package is the Mojo source, not a .mojoc: a .mojoc loads only in the
+# compiler version that built it, and this should work with any Mojo from 1.3.0.
+context:
+  version: "0.1.1"
+
+package:
+  name: libc
+  version: ${{ version }}
+
+source:
+  - path: .
+    use_gitignore: true
+
+build:
+  noarch: generic
+  script:
+    - mkdir -p $PREFIX/lib/mojo
+    - cp -r src/libc $PREFIX/lib/mojo/
+
+requirements:
+  run:
+    - mojo-compiler >=1.3.0,<2
+
+tests:
+  - package_contents:
+      files:
+        - lib/mojo/libc/__init__.mojo
+
+about:
+  homepage: https://magmalake.dev
+  repository: https://github.com/magmalake/libc.mojo
+  license: Apache-2.0
+  license_file: LICENSE
+  summary: Shared C library declarations for Mojo, so packages that call the same C functions can be used in one program.

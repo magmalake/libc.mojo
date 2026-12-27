@@ -6,13 +6,6 @@ name: Publish
 on:
   push:
     tags: ["v*"]
-  # By hand: publish the macOS package of an existing tag, for when that job
-  # failed or never started.
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: Existing tag to publish, such as v1.2.3
-        required: true
 
 permissions:
   contents: read
@@ -20,20 +13,10 @@ permissions:
 
 jobs:
   publish:
-    name: ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      # The package is a precompiled .mojoc, so each platform builds its own.
-      # Files already in the channel are skipped, so a failed leg can be re-run.
-      fail-fast: false
-      matrix:
-        # `forge-publish` is a maintainer's Mac, started by hand for one job at a
-        # time. The macOS job stays queued until then.
-        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["forge-publish"]' || '["ubuntu-latest", "forge-publish"]') }}
+    # The package is Mojo source, the same for every platform.
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
 
       - uses: prefix-dev/setup-pixi@v0.10.2
         with:
@@ -41,15 +24,16 @@ jobs:
 
       - name: Tag matches the package version
         env:
-          TAG: ${{ inputs.tag || github.ref_name }}
+          TAG: ${{ github.ref_name }}
         run: |
           python3 - <<'PY'
           import os, re, sys
           package = open("pixi.toml").read().split("\n[package]\n")[1]
           version = re.search(r'^version = "(.+)"', package, re.M).group(1)
+          recipe = re.search(r'^  version: "(.+)"', open("recipe.yaml").read(), re.M).group(1)
           tag = os.environ["TAG"]
-          if tag != f"v{version}":
-              sys.exit(f"tag {tag} does not match version {version} in pixi.toml")
+          if tag != f"v{version}" or recipe != version:
+              sys.exit(f"tag {tag}, pixi.toml {version} and recipe.yaml {recipe} differ")
           PY
 
       - name: Tests
