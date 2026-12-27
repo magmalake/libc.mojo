@@ -2,7 +2,7 @@
 
 import libc
 from std.ffi import CStringSpan, c_char, c_int, c_long, c_short, c_uint, c_ulong
-from std.os import getenv
+from std.os import getenv, getuid as std_getuid
 from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
@@ -670,6 +670,72 @@ def test_more_system() raises:
     )
     assert_equal(stack, 1 << 20)
     assert_equal(libc.pthread_attr_destroy(attr.unsafe_ptr()), 0)
+
+
+def test_the_rest() raises:
+    var text = String("2.5e3x")
+    assert_equal(libc.strtod(text.as_c_string_span()), 2500)
+    var end: Int = 0
+    var c_text = text.as_c_string_span()
+    assert_equal(libc.strtod(c_text, Pointer(to=end)), 2500)
+    assert_equal(end - Int(c_text.ptr()), 5)
+    assert_equal(libc.alarm(100), 0)
+    assert_true(libc.alarm(0) > 90)
+    assert_equal(Int(libc.getuid()), std_getuid())
+    var link = _path("symlink")
+    assert_equal(
+        libc.symlink(text.as_c_string_span(), link.as_c_string_span()), 0
+    )
+    var target = Array[UInt8, 64](fill=0)
+    assert_equal(
+        libc.readlink(link.as_c_string_span(), target.unsafe_ptr(), 64), 6
+    )
+    assert_equal(target[4], 51)  # "3"
+    assert_equal(libc.unlink(link.as_c_string_span()), 0)
+    comptime if LINUX:
+        var cpus = Array[UInt64, 16](fill=0)
+        assert_true(libc.sched_getaffinity(0, 128, cpus.unsafe_ptr()) >= 0)
+        assert_true(cpus[0] != 0)
+        assert_equal(libc.sched_setaffinity(0, 128, cpus.unsafe_ptr()), 0)
+    else:
+        assert_true(libc.ns_get_environ()[] != 0)
+        # PROC_PPID_ONLY, the children of this process's parent.
+        var pids = Array[c_int, 4096](fill=0)
+        assert_true(
+            libc.proc_listpids(
+                6, c_uint(libc.getppid()), pids.unsafe_ptr(), 4096 * 4
+            )
+            > 0
+        )
+        var host = libc.mach_host_self()
+        var processors: c_uint = 0
+        var info: UInt = 0
+        var count: c_uint = 0
+        # PROCESSOR_CPU_LOAD_INFO: four numbers for each core.
+        assert_equal(
+            libc.host_processor_info(
+                host,
+                2,
+                Pointer(to=processors),
+                Pointer(to=info),
+                Pointer(to=count),
+            ),
+            0,
+        )
+        assert_equal(count, processors * 4)
+        assert_equal(
+            libc.vm_deallocate(libc.task_self_trap(), info, UInt(count) * 4),
+            0,
+        )
+        var stats = Array[UInt64, 32](fill=0)
+        count = 38  # HOST_VM_INFO64_COUNT
+        assert_equal(
+            libc.host_statistics64(
+                host, 4, stats.unsafe_ptr(), Pointer(to=count)
+            ),
+            0,
+        )
+        assert_true(stats[0] > 0)
 
 
 def test_threads() raises:

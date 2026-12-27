@@ -285,3 +285,74 @@ def dlsym(
         ]()[],
         name,
     )
+
+
+@inline(.always)
+def alarm(seconds: c_uint) -> c_uint:
+    return external_call["alarm", c_uint](seconds)
+
+
+@inline(.always)
+def getuid() -> c_uint:
+    return external_call["getuid", c_uint]()
+
+
+@inline(.always)
+def ns_get_environ() -> Pointer[UInt64, MutUnsafeUntrackedOrigin]:
+    """`_NSGetEnviron`, macOS only (crt_externs.h): where the address of
+    `environ` is."""
+    comptime assert (
+        CompilationTarget.is_macos()
+    ), "ns_get_environ is only on macOS"
+    return external_call[
+        "_NSGetEnviron", Pointer[UInt64, MutUnsafeUntrackedOrigin]
+    ]()
+
+
+@inline(.always)
+def proc_listpids[
+    T: AnyType, //
+](type: c_uint, info: c_uint, buf: MutPointer[T, _], size: c_int) -> c_int:
+    """`proc_listpids`, macOS only (libproc.h)."""
+    comptime assert (
+        CompilationTarget.is_macos()
+    ), "proc_listpids is only on macOS"
+    return external_call["proc_listpids", c_int](type, info, buf, size)
+
+
+@inline(.always)
+def sched_getaffinity[
+    T: AnyType, //
+](pid: c_pid_t, size: c_size_t, cpus: MutPointer[T, _]) -> c_int:
+    """`sched_getaffinity(2)`, Linux only."""
+    comptime assert (
+        CompilationTarget.is_linux()
+    ), "sched_getaffinity is only on Linux"
+    return external_call["sched_getaffinity", c_int](pid, size, cpus)
+
+
+@inline(.always)
+def sched_setaffinity[
+    T: AnyType, //
+](pid: c_pid_t, size: c_size_t, cpus: ImmPointer[T, _]) -> c_int:
+    """`sched_setaffinity(2)`, Linux only."""
+    comptime assert (
+        CompilationTarget.is_linux()
+    ), "sched_setaffinity is only on Linux"
+    return external_call["sched_setaffinity", c_int](pid, size, cpus)
+
+
+@inline(.always)
+def strtod(text: CStringSpan[_]) -> Float64:
+    """`strtod(3)`, without where the number ended."""
+    return external_call["strtod", Float64](
+        text, Optional[MutPointer[NoneType, MutUnsafeUntrackedOrigin]](None)
+    )
+
+
+@inline(.always)
+def strtod[
+    E: AnyType, //
+](text: CStringSpan[_], end: MutPointer[E, _]) -> Float64:
+    """`strtod(3)`. `end` receives the address after the number."""
+    return external_call["strtod", Float64](text, Optional(end))
