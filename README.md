@@ -27,6 +27,15 @@ The functions take the C arguments and return the C result. There is no error
 handling, and there are no struct definitions: pass a pointer to any buffer of
 the right size.
 
+## Install
+
+`libc` is on [Mojo Forge](https://forge.mojolang.org) as Mojo source, for any Mojo from 1.3.0 up:
+
+```sh
+pixi init app -c conda-forge -c https://conda.modular.com/max -c https://forge.mojolang.org && cd app
+pixi add "mojo-compiler==1.3.0" "https://forge.mojolang.org::libc"
+```
+
 ## How a declaration is chosen
 
 1. **The standard library's**, if it has one. `tests/test_std.mojo` builds a
