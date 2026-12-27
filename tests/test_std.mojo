@@ -8,9 +8,10 @@ new import paths when the compiler version moves. The package itself doesn't.
 """
 
 import libc
-from std.ffi import c_int, c_uint
+from std.ffi import CStringSpan, c_char, c_int, c_uint
 from std.net._sys import unix
-from std.os import link, listdir, remove
+from std.os import chdir, link, listdir, remove, setenv
+from std.pathlib import cwd
 from std.sys import argv
 from std.sys import _libc as std_libc
 from std.sys._libc_errno import ErrNo
@@ -50,6 +51,15 @@ def ours(p: Bytes, mut s: String) raises -> Int:
     n += Int(libc.pthread_cond_wait(p, p) + libc.pthread_cond_signal(p))
     n += Int(libc.pthread_cond_timedwait(p, p, p))
     n += Int(libc.pthread_cond_broadcast(p) + libc.pthread_cond_destroy(p))
+    var z = CStringSpan(unsafe_from_ptr=p.unsafe_bitcast[c_char]())
+    var f = libc.fopen(z, z)
+    n += Int(libc.fclose(f) + libc.fflush(f))
+    n += Int(libc.execvp(z, p) + libc.setrlimit(i, p))
+    n += Int(libc.realpath(z, p)) + Int(libc.getcwd(p, 1))
+    n += Int(libc.chdir(z))
+    n += Int(libc.setenv(z, z, i))
+    n += Int(libc.link(z, z))
+    n += Int(Bool(libc.dlsym(f, z)))
     comptime if CompilationTarget.is_linux():
         n += Int(libc.accept4(i, i) + libc.accept4(i, p, q, i))
         n += Int(libc.epoll_create1(i) + libc.epoll_ctl(i, i, i, p))
@@ -57,7 +67,7 @@ def ours(p: Bytes, mut s: String) raises -> Int:
         n += Int(libc.timerfd_create(i, i) + libc.timerfd_settime(i, i, p))
         n += Int(libc.timerfd_settime(i, i, p, p))
     else:
-        n += Int(libc.kqueue())
+        n += Int(libc.kqueue() + libc.sysctlbyname(z, p, p))
         n += Int(libc.kevent(i, Optional(p), i, Optional(p), i, Optional(p)))
     if n == 12345:
         libc._exit(1)
@@ -78,6 +88,16 @@ def theirs(p: Bytes, mut s: String) raises -> Int:
     link(s, s)
     sleep(0.1)
     print(ErrNo(1))
+    var f = std_libc.fdopen(i, s.as_c_string_span())
+    n += Int(std_libc.fclose(f) + std_libc.fflush(f))
+    n += Int(setenv(s, s)) + cwd().__fspath__().byte_length()
+    chdir(s)
+    var text = p.unsafe_bitcast[c_char]()
+    n += Int(Bool(std_libc.realpath(s.as_c_string_span(), text)))
+    n += Int(Bool(std_libc.dlsym(f, text)))
+    var argv = p.unsafe_bitcast[Optional[ImmPointer[c_char, ImmStaticOrigin]]]()
+    n += Int(std_libc.execvp(text, argv))
+    n += Int(std_libc.setrlimit(i, p.unsafe_bitcast[std_libc.rlimit]()))
     n += Int(std_libc.close(i) + std_libc.dup(i) + std_libc.dup2(i, i))
     n += Int(std_libc.pipe(q) + std_libc.fcntl(i, i, i))
     n += Int(unix.socket(i, i, i) + unix.bind(i, addr, 1))
@@ -126,6 +146,9 @@ def theirs(p: Bytes, mut s: String) raises -> Int:
         n += Int(std_libc.timerfd_settime(i, i, its, Optional(its)))
     else:
         from std.sys._kqueue import macos
+        from std.sys.info import _macos_version
+
+        n += _macos_version()[0]
 
         n += Int(macos.kqueue())
         var ev = p.unsafe_bitcast[macos.kevent_s]()

@@ -1,6 +1,6 @@
 """Clocks and sleeping: time.h and unistd.h."""
 
-from std.ffi import c_int, c_uint, external_call
+from std.ffi import c_int, c_long, c_uint, external_call
 
 
 @inline(.always)
@@ -28,3 +28,11 @@ def nanosleep[
 @inline(.always)
 def usleep(microseconds: c_uint) -> c_int:
     return external_call["usleep", c_int](microseconds)
+
+
+@inline(.always)
+def time() -> c_long:
+    """`time(2)`: the seconds since 1970."""
+    return external_call["time", c_long](
+        Optional[MutPointer[NoneType, MutUnsafeUntrackedOrigin]](None)
+    )
