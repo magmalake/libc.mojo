@@ -10,7 +10,15 @@ new import paths when the compiler version moves. The package itself doesn't.
 import libc
 from std.ffi import CStringSpan, c_char, c_int, c_uint
 from std.net._sys import unix
-from std.os import chdir, link, listdir, remove, setenv
+from std.os import (
+    chdir,
+    getuid,
+    link,
+    listdir,
+    remove,
+    setenv,
+    symlink,
+)
 from std.pathlib import cwd
 from std.sys import argv
 from std.sys import _libc as std_libc
@@ -56,6 +64,7 @@ def ours(p: Bytes, mut s: String) raises -> Int:
     n += Int(libc.fclose(f) + libc.fflush(f))
     n += Int(libc.execvp(z, p) + libc.setrlimit(i, p))
     n += Int(libc.realpath(z, p)) + Int(libc.getcwd(p, 1))
+    n += Int(libc.getuid()) + Int(libc.symlink(z, z))
     n += Int(libc.chdir(z))
     n += Int(libc.setenv(z, z, i))
     n += Int(libc.link(z, z))
@@ -92,6 +101,8 @@ def theirs(p: Bytes, mut s: String) raises -> Int:
     n += Int(std_libc.fclose(f) + std_libc.fflush(f))
     n += Int(setenv(s, s)) + cwd().__fspath__().byte_length()
     chdir(s)
+    symlink(s, s)
+    n += getuid()
     var text = p.unsafe_bitcast[c_char]()
     n += Int(Bool(std_libc.realpath(s.as_c_string_span(), text)))
     n += Int(Bool(std_libc.dlsym(f, text)))

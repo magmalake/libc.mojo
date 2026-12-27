@@ -56,10 +56,18 @@ from .file import (
     rename,
     statfs,
     statvfs,
+    symlink,
     umask,
     unlink,
     utimes,
     write,
+)
+from .mach import (
+    host_processor_info,
+    host_statistics64,
+    mach_host_self,
+    task_self_trap,
+    vm_deallocate,
 )
 from .memory import (
     getpagesize,
@@ -78,6 +86,7 @@ from .netdb import (
 )
 from .process import (
     _exit,
+    alarm,
     dlsym,
     execv,
     execve,
@@ -89,9 +98,14 @@ from .process import (
     getppid,
     getrlimit,
     getrusage,
+    getuid,
     kill,
+    ns_get_environ,
     ns_get_executable_path,
+    proc_listpids,
     proc_pidinfo,
+    sched_getaffinity,
+    sched_setaffinity,
     setenv,
     setpgid,
     setpriority,
@@ -100,6 +114,7 @@ from .process import (
     signal,
     sigprocmask,
     strerror,
+    strtod,
     syscall,
     sysconf,
     sysctlbyname,

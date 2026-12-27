@@ -218,3 +218,8 @@ def statfs[
 @inline(.always)
 def umask(mask: c_uint) -> c_uint:
     return external_call["umask", c_uint](mask)
+
+
+@inline(.always)
+def symlink(target: CStringSpan[_], path: CStringSpan[_]) -> c_int:
+    return external_call["symlink", c_int](target, path)
