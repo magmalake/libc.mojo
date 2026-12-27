@@ -53,7 +53,9 @@ def ours(p: Bytes, mut s: String) raises -> Int:
     comptime if CompilationTarget.is_linux():
         n += Int(libc.accept4(i, i) + libc.accept4(i, p, q, i))
         n += Int(libc.epoll_create1(i) + libc.epoll_ctl(i, i, i, p))
-        n += Int(libc.epoll_wait(i, p, i, i))
+        n += Int(libc.epoll_wait(i, p, i, i) + libc.eventfd(1, i))
+        n += Int(libc.timerfd_create(i, i) + libc.timerfd_settime(i, i, p))
+        n += Int(libc.timerfd_settime(i, i, p, p))
     else:
         n += Int(libc.kqueue())
         n += Int(libc.kevent(i, Optional(p), i, Optional(p), i, Optional(p)))
@@ -118,7 +120,10 @@ def theirs(p: Bytes, mut s: String) raises -> Int:
         n += Int(_epoll.epoll_create1(i))
         var ev = p.unsafe_bitcast[_epoll.epoll_event]()
         n += Int(_epoll.epoll_ctl(i, i, i, Optional(ev)))
-        n += Int(_epoll.epoll_wait(i, ev, i, i))
+        n += Int(_epoll.epoll_wait(i, ev, i, i) + std_libc.eventfd(1, i))
+        n += Int(std_libc.timerfd_create(i, i))
+        var its = p.unsafe_bitcast[std_libc.itimerspec]()
+        n += Int(std_libc.timerfd_settime(i, i, its, Optional(its)))
     else:
         from std.sys._kqueue import macos
 

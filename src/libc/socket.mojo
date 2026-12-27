@@ -1,7 +1,7 @@
-"""Sockets: sys/socket.h and poll.h. Addresses are pointers to any type, so a
+"""Sockets: sys/socket.h, sys/uio.h and poll.h. Addresses are pointers to any type, so a
 byte buffer works as a `struct sockaddr`."""
 
-from std.ffi import c_int, c_size_t, c_ssize_t, external_call
+from std.ffi import c_int, c_size_t, c_ssize_t, c_uint, external_call
 from std.sys.info import CompilationTarget
 
 from .types import nfds_t, socklen_t
@@ -124,6 +124,63 @@ def recvfrom[
 ) -> c_ssize_t:
     return external_call["recvfrom", c_ssize_t](
         fd, buf, len, flags, Optional(addr), Optional(addrlen)
+    )
+
+
+@inline(.always)
+def writev[
+    T: AnyType, //
+](fd: c_int, iov: ImmPointer[T, _], iovcnt: c_int) -> c_ssize_t:
+    """`writev(2)`. Each entry of `iov` is an address and a length, both 64
+    bits."""
+    return external_call["writev", c_ssize_t](fd, iov, iovcnt)
+
+
+@inline(.always)
+def sendmsg[
+    T: AnyType, //
+](fd: c_int, msg: ImmPointer[T, _], flags: c_int) -> c_ssize_t:
+    """`sendmsg(2)`. `msg` is a `struct msghdr`, whose layout differs between
+    Linux and macOS."""
+    return external_call["sendmsg", c_ssize_t](fd, msg, flags)
+
+
+@inline(.always)
+def sendmmsg[
+    T: AnyType, //
+](fd: c_int, msgs: MutPointer[T, _], count: c_uint, flags: c_int) -> c_int:
+    """`sendmmsg(2)`, Linux only. `msgs` is `count` `struct mmsghdr`s, and
+    receives how much of each was sent."""
+    comptime assert CompilationTarget.is_linux(), "sendmmsg is only on Linux"
+    return external_call["sendmmsg", c_int](fd, msgs, count, flags)
+
+
+@inline(.always)
+def recvmmsg[
+    T: AnyType, //
+](fd: c_int, msgs: MutPointer[T, _], count: c_uint, flags: c_int) -> c_int:
+    """`recvmmsg(2)` without a timeout, Linux only."""
+    comptime assert CompilationTarget.is_linux(), "recvmmsg is only on Linux"
+    return external_call["recvmmsg", c_int](
+        fd, msgs, count, flags, _NoAddr(None)
+    )
+
+
+@inline(.always)
+def recvmmsg[
+    T: AnyType, S: AnyType, //
+](
+    fd: c_int,
+    msgs: MutPointer[T, _],
+    count: c_uint,
+    flags: c_int,
+    timeout: MutPointer[S, _],
+) -> c_int:
+    """`recvmmsg(2)`, Linux only. `timeout` is a `struct timespec`, and
+    receives the time left."""
+    comptime assert CompilationTarget.is_linux(), "recvmmsg is only on Linux"
+    return external_call["recvmmsg", c_int](
+        fd, msgs, count, flags, Optional(timeout)
     )
 
 

@@ -169,6 +169,64 @@ def test_datagrams() raises:
     assert_equal(libc.close(a) + libc.close(b), 0)
 
 
+def test_vectors() raises:
+    var fds: Array[c_int, 2] = [-1, -1]
+    assert_equal(libc.socketpair(AF_UNIX, 2, 0, fds.unsafe_ptr()), 0)
+    var x: Array[UInt8, 3] = [1, 2, 3]
+    var got: Array[UInt8, 8] = [0, 0, 0, 0, 0, 0, 0, 0]
+    # Two struct iovecs: the last byte, then the first two.
+    var base = UInt64(Int(x.unsafe_ptr()))
+    var iov: Array[UInt64, 4] = [base + 2, 1, base, 2]
+    assert_equal(libc.writev(fds[0], iov.unsafe_ptr(), 2), 3)
+    assert_equal(libc.recv(fds[1], got.unsafe_ptr(), 8, 0), 3)
+    assert_equal(Int(got[0]) * 100 + Int(got[1]) * 10 + Int(got[2]), 312)
+    # struct msghdr: the iovecs' address and count are its third and fourth
+    # words on Linux and macOS alike.
+    var msg = Array[UInt64, 8](fill=0)
+    msg[2] = UInt64(Int(iov.unsafe_ptr()))
+    msg[3] = 2
+    assert_equal(libc.sendmsg(fds[0], msg.unsafe_ptr(), 0), 3)
+    assert_equal(libc.recv(fds[1], got.unsafe_ptr(), 8, 0), 3)
+    comptime if LINUX:
+        # struct mmsghdr: a msghdr of 7 words, then the length as a c_uint.
+        assert_equal(libc.sendmmsg(fds[0], msg.unsafe_ptr(), 1, 0), 1)
+        assert_equal(msg[7], 3)
+        assert_equal(libc.send(fds[0], x.unsafe_ptr(), 2, 0), 2)
+        msg[7] = 0
+        x[2] = 0
+        assert_equal(libc.recvmmsg(fds[1], msg.unsafe_ptr(), 1, 0), 1)
+        assert_equal(msg[7], 3)
+        assert_equal(x[2], 3)
+        var ts: Array[Int64, 2] = [5, 0]
+        assert_equal(
+            libc.recvmmsg(fds[1], msg.unsafe_ptr(), 1, 0, ts.unsafe_ptr()), 1
+        )
+        assert_equal(msg[7] & 0xFFFFFFFF, 2)
+    _ = x
+    _ = iov
+    assert_equal(libc.close(fds[0]) + libc.close(fds[1]), 0)
+
+
+def test_event_descriptors() raises:
+    comptime if LINUX:
+        var n: Array[UInt64, 1] = [0]
+        var e = libc.eventfd(3, 0)
+        assert_equal(libc.read(e, n.unsafe_ptr(), 8), 8)
+        assert_equal(n[0], 3)
+        assert_equal(libc.close(e), 0)
+        var t = libc.timerfd_create(1, 0)  # CLOCK_MONOTONIC
+        var spec: Array[Int64, 4] = [0, 0, 0, 1_000_000]
+        var old: Array[Int64, 4] = [-1, -1, -1, -1]
+        assert_equal(libc.timerfd_settime(t, 0, spec.unsafe_ptr()), 0)
+        assert_equal(libc.read(t, n.unsafe_ptr(), 8), 8)
+        assert_equal(n[0], 1)
+        assert_equal(
+            libc.timerfd_settime(t, 0, spec.unsafe_ptr(), old.unsafe_ptr()), 0
+        )
+        assert_equal(old[0], 0)
+        assert_equal(libc.close(t), 0)
+
+
 def test_names() raises:
     var text = String("127.0.0.1")
     var ip = Array[UInt8, 4](fill=0)

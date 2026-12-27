@@ -20,7 +20,16 @@ A released declaration never changes. New ones are only added, so a package
 can depend on a range of versions.
 """
 
-from .event import epoll_create1, epoll_ctl, epoll_wait, kevent, kqueue
+from .event import (
+    epoll_create1,
+    epoll_ctl,
+    epoll_wait,
+    eventfd,
+    kevent,
+    kqueue,
+    timerfd_create,
+    timerfd_settime,
+)
 from .file import (
     close,
     dup,
@@ -90,12 +99,16 @@ from .socket import (
     poll,
     recv,
     recvfrom,
+    recvmmsg,
     send,
+    sendmmsg,
+    sendmsg,
     sendto,
     setsockopt,
     shutdown,
     socket,
     socketpair,
+    writev,
 )
 from .time import clock_gettime, nanosleep, usleep
 from .types import nfds_t, off_t, pthread_t, socklen_t
