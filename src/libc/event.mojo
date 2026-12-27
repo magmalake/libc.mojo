@@ -1,6 +1,7 @@
-"""Readiness: sys/epoll.h (Linux) and sys/event.h (macOS)."""
+"""Readiness: sys/epoll.h, sys/eventfd.h and sys/timerfd.h (Linux), and
+sys/event.h (macOS)."""
 
-from std.ffi import c_int, external_call
+from std.ffi import c_int, c_uint, external_call
 from std.sys.info import CompilationTarget
 
 
@@ -27,6 +28,46 @@ def epoll_wait[
     comptime assert CompilationTarget.is_linux(), "epoll is only on Linux"
     return external_call["epoll_wait", c_int](
         epfd, events, maxevents, timeout_ms
+    )
+
+
+@inline(.always)
+def eventfd(initval: c_uint, flags: c_int) -> c_int:
+    comptime assert CompilationTarget.is_linux(), "eventfd is only on Linux"
+    return external_call["eventfd", c_int](initval, flags)
+
+
+@inline(.always)
+def timerfd_create(clock: c_int, flags: c_int) -> c_int:
+    comptime assert CompilationTarget.is_linux(), "timerfd is only on Linux"
+    return external_call["timerfd_create", c_int](clock, flags)
+
+
+@inline(.always)
+def timerfd_settime[
+    T: AnyType, //
+](fd: c_int, flags: c_int, new: ImmPointer[T, _]) -> c_int:
+    """`timerfd_settime(2)`, without the previous setting. `new` is a `struct
+    itimerspec`: the interval, then the first expiry, each two 64-bit integers
+    for seconds and nanoseconds."""
+    comptime assert CompilationTarget.is_linux(), "timerfd is only on Linux"
+    return external_call["timerfd_settime", c_int](
+        fd,
+        flags,
+        new,
+        Optional[MutPointer[NoneType, MutUnsafeUntrackedOrigin]](None),
+    )
+
+
+@inline(.always)
+def timerfd_settime[
+    T: AnyType, O: AnyType, //
+](
+    fd: c_int, flags: c_int, new: ImmPointer[T, _], old: MutPointer[O, _]
+) -> c_int:
+    comptime assert CompilationTarget.is_linux(), "timerfd is only on Linux"
+    return external_call["timerfd_settime", c_int](
+        fd, flags, new, Optional(old)
     )
 
 

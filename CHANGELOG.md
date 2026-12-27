@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2 - 2026-12-26
+
+- Added `writev`, `sendmsg`, `sendmmsg`, `recvmmsg`, `eventfd`,
+  `timerfd_create` and `timerfd_settime`.
+
 ## 0.1.1 - 2026-12-26
 
 - The package is Mojo source instead of a precompiled file, so it works with any
