@@ -1,0 +1,426 @@
+"""Calls every function once and checks what it did."""
+
+import libc
+from std.ffi import CStringSpan, c_int, c_short, c_uint, c_ulong
+from std.os import getenv
+from std.sys.info import CompilationTarget
+from std.testing import TestSuite, assert_equal, assert_false, assert_true
+
+comptime LINUX = CompilationTarget.is_linux()
+comptime AF_UNIX = c_int(1)
+comptime AF_INET = c_int(2)
+comptime STREAM = c_int(1)
+comptime O_CREAT_RDWR = c_int(0o102 if LINUX else 0x202)
+comptime MAP_ANON_SHARED = c_int(0x21 if LINUX else 0x1001)
+comptime SOL_SOCKET = c_int(1 if LINUX else 0xFFFF)
+comptime FIONREAD = c_ulong(0x541B if LINUX else 0x4004667F)
+comptime NPROCESSORS = c_int(84 if LINUX else 58)
+comptime ETIMEDOUT = c_int(110 if LINUX else 60)
+comptime SO_REUSEADDR = c_int(2 if LINUX else 4)
+
+
+def _loopback() -> Array[UInt8, 16]:
+    """A `sockaddr_in` for 127.0.0.1, port 0."""
+    var a = Array[UInt8, 16](fill=0)
+    comptime if LINUX:
+        a[0] = 2
+    else:
+        a[0] = 16
+        a[1] = 2
+    a[4] = 127
+    a[7] = 1
+    return a^
+
+
+def _path(name: String) -> String:
+    return String(
+        getenv("TMPDIR", "/tmp"), "/libc-mojo-", libc.getpid(), "-", name
+    )
+
+
+def test_files() raises:
+    var a = _path("a")
+    var b = _path("b")
+    var fd = libc.open(a.as_c_string_span(), O_CREAT_RDWR, c_int(0o600))
+    assert_true(fd >= 0, "open")
+    var data = [UInt8(1), UInt8(2), UInt8(3)]
+    assert_equal(libc.write(fd, data.unsafe_ptr(), 3), 3)
+    assert_equal(libc.ftruncate(fd, 2), 0)
+    assert_equal(libc.isatty(fd), 0)
+    var second = libc.dup(fd)
+    assert_true(second > fd)
+    assert_equal(libc.dup2(fd, second), second)
+    assert_equal(libc.close(second), 0)
+    assert_equal(libc.close(fd), 0)
+    assert_equal(libc.close(fd), -1)
+    assert_equal(libc.rename(a.as_c_string_span(), b.as_c_string_span()), 0)
+    assert_equal(libc.utimes(b.as_c_string_span()), 0)
+    var times: Array[Int64, 4] = [1000, 0, 2000, 0]
+    assert_equal(
+        libc.utimes(b.as_c_string_span(), Optional(times.unsafe_ptr())), 0
+    )
+    fd = libc.open(b.as_c_string_span(), c_int(0))
+    var got = Array[UInt8, 8](fill=0)
+    assert_equal(libc.read(fd, got.unsafe_ptr(), 8), 2)
+    assert_equal(got[1], 2)
+    assert_equal(libc.close(fd), 0)
+    var vfs = Array[UInt64, 16](fill=0)
+    assert_equal(libc.statvfs(b.as_c_string_span(), vfs.unsafe_ptr()), 0)
+    assert_true(vfs[0] > 0, "block size")
+    assert_equal(libc.unlink(b.as_c_string_span()), 0)
+    assert_equal(libc.unlink(b.as_c_string_span()), -1)
+
+
+def test_pipe_flags() raises:
+    var fds: Array[c_int, 2] = [-1, -1]
+    assert_equal(libc.pipe(fds.unsafe_ptr()), 0)
+    assert_equal(libc.fcntl(fds[0], 1), 0)  # F_GETFD
+    assert_equal(libc.fcntl(fds[0], 2, c_int(1)), 0)  # F_SETFD, FD_CLOEXEC
+    assert_equal(libc.fcntl(fds[0], 1), 1)
+    var byte = [UInt8(7)]
+    assert_equal(libc.write(fds[1], byte.unsafe_ptr(), 1), 1)
+    var waiting: Array[c_int, 1] = [-1]
+    assert_equal(
+        libc.ioctl(fds[0], FIONREAD, waiting.unsafe_ptr()),
+        0,
+    )  # a third argument that has to arrive as C's varargs do
+    assert_equal(waiting[0], 1)
+    assert_equal(libc.close(fds[0]) + libc.close(fds[1]), 0)
+
+
+def test_sockets() raises:
+    var on: Array[c_int, 1] = [1]
+    var len: Array[c_uint, 1] = [16]
+    var addr = _loopback()
+    var server = libc.socket(AF_INET, STREAM, 0)
+    assert_true(server >= 0, "socket")
+    assert_equal(
+        libc.setsockopt(server, SOL_SOCKET, SO_REUSEADDR, on.unsafe_ptr(), 4), 0
+    )
+    on[0] = 0
+    len[0] = 4
+    assert_equal(
+        libc.getsockopt(
+            server, SOL_SOCKET, SO_REUSEADDR, on.unsafe_ptr(), len.unsafe_ptr()
+        ),
+        0,
+    )
+    assert_true(on[0] != 0, "SO_REUSEADDR is set")
+    assert_equal(libc.bind(server, addr.unsafe_ptr(), 16), 0)
+    assert_equal(libc.listen(server, 4), 0)
+    len[0] = 16
+    assert_equal(
+        libc.getsockname(server, addr.unsafe_ptr(), len.unsafe_ptr()), 0
+    )
+    for with_address in [False, True]:
+        var client = libc.socket(AF_INET, STREAM, 0)
+        assert_equal(libc.connect(client, addr.unsafe_ptr(), 16), 0)
+        var peer = Array[UInt8, 16](fill=0)
+        len[0] = 16
+        var conn: c_int
+        if with_address:
+            conn = libc.accept(server, peer.unsafe_ptr(), len.unsafe_ptr())
+        else:
+            conn = libc.accept(server)
+            assert_equal(
+                libc.getpeername(conn, peer.unsafe_ptr(), len.unsafe_ptr()), 0
+            )
+        assert_true(conn >= 0, "accept")
+        assert_equal(peer[4], 127)
+        var ping = [UInt8(42)]
+        assert_equal(libc.send(client, ping.unsafe_ptr(), 1, 0), 1)
+        # struct pollfd: int fd, short events, short revents.
+        var p: Array[c_short, 4] = [0, 0, 1, 0]
+        p.unsafe_ptr().unsafe_bitcast[c_int]()[] = conn
+        assert_equal(libc.poll(p.unsafe_ptr(), 1, 5000), 1)
+        assert_equal(p[3], 1)
+        var got = [UInt8(0)]
+        assert_equal(libc.recv(conn, got.unsafe_ptr(), 1, 0), 1)
+        assert_equal(got[0], 42)
+        assert_equal(libc.shutdown(client, 1), 0)
+        assert_equal(libc.recv(conn, got.unsafe_ptr(), 1, 0), 0)
+        assert_equal(libc.close(conn) + libc.close(client), 0)
+    comptime if LINUX:
+        var client = libc.socket(AF_INET, STREAM, 0)
+        assert_equal(libc.connect(client, addr.unsafe_ptr(), 16), 0)
+        var conn = libc.accept4(server, 0o2000000)  # SOCK_CLOEXEC
+        assert_equal(libc.fcntl(conn, 1), 1)
+        assert_equal(libc.close(conn) + libc.close(client), 0)
+    assert_equal(libc.close(server), 0)
+
+
+def test_datagrams() raises:
+    var len: Array[c_uint, 1] = [16]
+    var addr = _loopback()
+    var a = libc.socket(AF_INET, 2, 0)
+    var b = libc.socket(AF_INET, 2, 0)
+    assert_equal(libc.bind(a, addr.unsafe_ptr(), 16), 0)
+    assert_equal(libc.getsockname(a, addr.unsafe_ptr(), len.unsafe_ptr()), 0)
+    var x = [UInt8(9)]
+    assert_equal(libc.sendto(b, x.unsafe_ptr(), 1, 0, addr.unsafe_ptr(), 16), 1)
+    x[0] = 0
+    assert_equal(
+        libc.recvfrom(
+            a, x.unsafe_ptr(), 1, 0, addr.unsafe_ptr(), len.unsafe_ptr()
+        ),
+        1,
+    )
+    assert_equal(x[0], 9)
+    assert_equal(libc.close(a) + libc.close(b), 0)
+
+
+def test_names() raises:
+    var text = String("127.0.0.1")
+    var ip = Array[UInt8, 4](fill=0)
+    assert_equal(
+        libc.inet_pton(AF_INET, text.as_c_string_span(), ip.unsafe_ptr()), 1
+    )
+    assert_equal(ip[0], 127)
+    var out = Array[UInt8, 64](fill=0)
+    assert_true(libc.inet_ntop(AF_INET, ip.unsafe_ptr(), out.unsafe_ptr(), 64))
+    assert_equal(
+        String(
+            unsafe_from_utf8=Span(
+                unsafe_ptr=out.unsafe_ptr(), length=text.byte_length()
+            )
+        ),
+        text,
+    )
+    assert_false(libc.inet_ntop(99, ip.unsafe_ptr(), out.unsafe_ptr(), 64))
+    # struct addrinfo: four ints first; AI_NUMERICHOST is 4 on both.
+    var hints = Array[UInt64, 6](fill=0)
+    hints.unsafe_ptr().unsafe_bitcast[c_int]()[] = 4
+    var port = String("80")
+    for with_service in [False, True]:
+        var res: Array[UInt64, 1] = [0]
+        var rc: c_int
+        if with_service:
+            rc = libc.getaddrinfo(
+                text.as_c_string_span(),
+                port.as_c_string_span().ptr(),
+                hints.unsafe_ptr(),
+                res.unsafe_ptr(),
+            )
+        else:
+            rc = libc.getaddrinfo(
+                text.as_c_string_span(), hints.unsafe_ptr(), res.unsafe_ptr()
+            )
+        assert_equal(rc, 0)
+        assert_true(res[0] != 0)
+        libc.freeaddrinfo(
+            MutPointer[UInt8, MutUnsafeUntrackedOrigin](
+                unsafe_from_address=Int(res[0])
+            )
+        )
+    var bad = String("not an address")
+    var none: Array[UInt64, 1] = [0]
+    var rc = libc.getaddrinfo(
+        bad.as_c_string_span(), hints.unsafe_ptr(), none.unsafe_ptr()
+    )
+    assert_true(rc != 0)
+    assert_true(
+        String(CStringSpan(unsafe_from_ptr=libc.gai_strerror(rc))) != ""
+    )
+
+
+def test_readiness() raises:
+    var fds: Array[c_int, 2] = [-1, -1]
+    assert_equal(libc.socketpair(AF_UNIX, STREAM, 0, fds.unsafe_ptr()), 0)
+    var x = [UInt8(1)]
+    assert_equal(libc.send(fds[0], x.unsafe_ptr(), 1, 0), 1)
+    var ev = Array[UInt64, 8](fill=0)
+    comptime if LINUX:
+        var ep = libc.epoll_create1(0)
+        ev.unsafe_ptr().unsafe_bitcast[UInt32]()[] = 1  # EPOLLIN
+        assert_equal(libc.epoll_ctl(ep, 1, fds[1], ev.unsafe_ptr()), 0)
+        assert_equal(libc.epoll_wait(ep, ev.unsafe_ptr(), 1, 5000), 1)
+        assert_equal(libc.close(ep), 0)
+    else:
+        var kq = libc.kqueue()
+        # struct kevent: ident, filter (EVFILT_READ), flags (EV_ADD), ...
+        ev[0] = UInt64(fds[1])
+        var half = ev.unsafe_ptr().unsafe_bitcast[Int16]()
+        half.unsafe_offset(4)[] = -1
+        half.unsafe_offset(5)[] = 1
+        var ts: Array[Int64, 2] = [5, 0]
+        var change = Optional(ev.unsafe_ptr())
+        var out = Array[UInt64, 4](fill=0)
+        assert_equal(
+            libc.kevent(
+                kq,
+                change,
+                1,
+                Optional(out.unsafe_ptr()),
+                1,
+                Optional(ts.unsafe_ptr()),
+            ),
+            1,
+        )
+        assert_equal(out[0], UInt64(fds[1]))
+        assert_equal(libc.close(kq), 0)
+    assert_equal(libc.close(fds[0]) + libc.close(fds[1]), 0)
+
+
+def test_memory() raises:
+    var page = Int(libc.getpagesize())
+    var p = libc.mmap(UInt(page), 3, MAP_ANON_SHARED, -1, 0)
+    assert_true(Int(p) != -1, "mmap")
+    var b = p.unsafe_bitcast[UInt8]()
+    b[] = 5
+    assert_equal(libc.msync(p, UInt(page), c_int(4 if LINUX else 0x10)), 0)
+    assert_equal(libc.munmap(p, UInt(page)), 0)
+    var again = libc.mmap(p, UInt(page), 3, MAP_ANON_SHARED, -1, 0)
+    assert_true(Int(again) != -1, "mmap with a hint")
+    assert_equal(again.unsafe_bitcast[UInt8]()[], 0)
+    _ = p  # only its address was used, as the hint
+    assert_equal(libc.munmap(again, UInt(page)), 0)
+    assert_equal(Int(libc.mmap(0, 3, MAP_ANON_SHARED, -1, 0)), -1)
+
+
+def test_time() raises:
+    var a = Array[Int64, 2](fill=0)
+    var b = Array[Int64, 2](fill=0)
+    var clock = c_int(1 if LINUX else 6)  # CLOCK_MONOTONIC
+    assert_equal(libc.clock_gettime(clock, a.unsafe_ptr()), 0)
+    var ms: Array[Int64, 2] = [0, 1_000_000]
+    var left = Array[Int64, 2](fill=0)
+    assert_equal(libc.nanosleep(ms.unsafe_ptr()), 0)
+    assert_equal(libc.nanosleep(ms.unsafe_ptr(), left.unsafe_ptr()), 0)
+    assert_equal(libc.usleep(1000), 0)
+    assert_equal(libc.clock_gettime(clock, b.unsafe_ptr()), 0)
+    var ns = (b[0] - a[0]) * 1_000_000_000 + b[1] - a[1]
+    assert_true(ns >= 3_000_000, String(ns, " ns"))
+
+
+def _on_term(sig: c_int) abi("C"):
+    libc._exit(sig + 50)
+
+
+def test_processes() raises:
+    var parent = libc.getpid()
+    var fds: Array[c_int, 2] = [-1, -1]
+    assert_equal(libc.pipe(fds.unsafe_ptr()), 0)
+    var pid = libc.fork()
+    if pid == 0:
+        var ok = UInt8(1 if libc.getppid() == parent else 0)
+        if libc.signal(15, _on_term) == -1:
+            ok = 0
+        _ = libc.write(fds[1], Pointer(to=ok), 1)
+        for _ in range(100):
+            _ = libc.usleep(100_000)
+        libc._exit(1)
+    var ready = [UInt8(0)]
+    assert_equal(libc.read(fds[0], ready.unsafe_ptr(), 1), 1)
+    assert_equal(ready[0], 1)
+    assert_equal(libc.kill(pid, 15), 0)
+    var status: Array[c_int, 1] = [-1]
+    assert_equal(libc.waitpid(pid, status.unsafe_ptr(), 0), pid)
+    assert_equal(status[0], 65 << 8)  # the handler ran, then exited with 65
+    assert_equal(libc.close(fds[0]) + libc.close(fds[1]), 0)
+
+
+def test_system() raises:
+    var name = Array[UInt8, 256](fill=0)
+    assert_equal(libc.gethostname(name.unsafe_ptr(), 256), 0)
+    assert_true(name[0] != 0)
+    assert_true(libc.sysconf(NPROCESSORS) > 0, "processors online")
+    assert_equal(
+        String(CStringSpan(unsafe_from_ptr=libc.strerror(2))),
+        "No such file or directory",
+    )
+    comptime if not LINUX:
+        var size: Array[c_uint, 1] = [256]
+        assert_equal(
+            libc.ns_get_executable_path(name.unsafe_ptr(), size.unsafe_ptr()), 0
+        )
+        assert_equal(name[0], 47)  # '/'
+        var info = Array[UInt64, 12](fill=0)
+        assert_equal(
+            libc.proc_pidinfo(libc.getpid(), 4, 0, info.unsafe_ptr(), 96), 96
+        )
+        assert_true(info[1] > 0, "resident size")
+
+
+struct Shared:
+    var mutex: Array[UInt64, 8]
+    var cond: Array[UInt64, 8]
+    var count: Int
+    var thread: UInt64
+
+    def __init__(out self):
+        self.mutex = Array[UInt64, 8](fill=0)
+        self.cond = Array[UInt64, 8](fill=0)
+        self.count = 0
+        self.thread = 0
+
+
+def _count(arg: libc.ThreadArg) -> libc.ThreadArg:
+    ref s = arg.unsafe_bitcast[Shared]()[]
+    for _ in range(1000):
+        _ = libc.pthread_mutex_lock(s.mutex.unsafe_ptr())
+        s.count += 1
+        _ = libc.pthread_mutex_unlock(s.mutex.unsafe_ptr())
+        _ = libc.sched_yield()
+    s.thread = libc.pthread_self()
+    _ = libc.pthread_cond_broadcast(s.cond.unsafe_ptr())
+    return arg
+
+
+def test_threads() raises:
+    var s = Shared()
+    var arg = libc.ThreadArg(unsafe_from_address=Int(Pointer(to=s)))
+    var m = s.mutex.unsafe_ptr()
+    var c = s.cond.unsafe_ptr()
+    assert_equal(libc.pthread_mutex_init(m), 0)
+    assert_equal(libc.pthread_cond_init(c), 0)
+    var attr = Array[UInt64, 8](fill=0)
+    assert_equal(libc.pthread_attr_init(attr.unsafe_ptr()), 0)
+    assert_equal(libc.pthread_attr_setstacksize(attr.unsafe_ptr(), 1 << 20), 0)
+    var a: UInt64 = 0
+    var b: UInt64 = 0
+    assert_equal(libc.pthread_create(Pointer(to=a), _count, arg), 0)
+    assert_equal(
+        libc.pthread_create(Pointer(to=b), attr.unsafe_ptr(), _count, arg), 0
+    )
+    assert_equal(libc.pthread_attr_destroy(attr.unsafe_ptr()), 0)
+    var result: Array[UInt64, 1] = [0]
+    assert_equal(libc.pthread_join(a, result.unsafe_ptr()), 0)
+    assert_equal(Int(result[0]), Int(arg))
+    assert_equal(libc.pthread_join(b), 0)
+    assert_equal(s.count, 2000)
+    assert_true(s.thread == a or s.thread == b)
+
+    # A wait that times out, holding the mutex again afterwards.
+    var until = Array[Int64, 2](fill=0)
+    assert_equal(libc.clock_gettime(0, until.unsafe_ptr()), 0)
+    assert_equal(libc.pthread_mutex_lock(m), 0)
+    assert_equal(
+        libc.pthread_cond_timedwait(c, m, until.unsafe_ptr()),
+        ETIMEDOUT,
+    )
+    assert_true(libc.pthread_mutex_trylock(m) != 0)
+
+    # A wait that a third thread's broadcast ends.
+    assert_equal(libc.pthread_create(Pointer(to=a), _count, arg), 0)
+    while s.count < 3000:
+        assert_equal(libc.pthread_cond_wait(c, m), 0)
+    assert_equal(libc.pthread_mutex_unlock(m), 0)
+    assert_equal(libc.pthread_detach(a), 0)
+    # Detached, so there is no join to say it has let go of `s`.
+    _ = libc.usleep(100_000)
+    assert_equal(libc.pthread_cond_signal(c), 0)
+    comptime if LINUX:
+        var cpus = Array[UInt64, 16](fill=~0)
+        assert_equal(
+            libc.pthread_setaffinity_np(
+                libc.pthread_self(), 128, cpus.unsafe_ptr()
+            ),
+            0,
+        )
+    assert_equal(libc.pthread_cond_destroy(c), 0)
+    assert_equal(libc.pthread_mutex_destroy(m), 0)
+    _ = s^
+
+
+def main() raises:
+    TestSuite.discover_tests[__functions_in_module()]().run()

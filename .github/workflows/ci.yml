@@ -9,10 +9,38 @@ permissions:
   contents: read
 
 jobs:
-  # The check that main requires. The package's tests join it with the package.
-  ci:
+  test:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # macOS is tested on a maintainer's Mac, before and during publishing:
+        # GitHub's macOS runners can take hours to start.
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: prefix-dev/setup-pixi@v0.10.2
+        with:
+          pixi-version: v0.78.0
+      - name: Tests
+        run: pixi run --locked test
+      - name: Lint
+        if: matrix.os == 'ubuntu-latest'
+        run: pixi run --locked lint
+
+  # Imports: no cycles between modules, and each name imported from the
+  # module that defines it (github.com/magmalake/customs).
+  customs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: The workflows are valid YAML
-        run: python3 -c "import glob, yaml; [yaml.safe_load(open(f)) for f in glob.glob('.github/workflows/*.yml')]"
+      - uses: magmalake/customs@v0.5.1
+
+  # The one check to require.
+  ci:
+    if: always()
+    needs: [test, customs]
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.test.result }} ${{ needs.customs.result }}" = "success success"
