@@ -8,7 +8,7 @@ new import paths when the compiler version moves. The package itself doesn't.
 """
 
 import libc
-from std.ffi import c_char, c_int, c_long, c_size_t, c_uint
+from std.ffi import c_int, c_uint
 from std.net._sys import unix
 from std.os import link, listdir, remove
 from std.sys import argv
