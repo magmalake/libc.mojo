@@ -1,0 +1,181 @@
+"""Sockets: sys/socket.h and poll.h. Addresses are pointers to any type, so a
+byte buffer works as a `struct sockaddr`."""
+
+from std.ffi import c_int, c_size_t, c_ssize_t, external_call
+from std.sys.info import CompilationTarget
+
+from .types import nfds_t, socklen_t
+
+comptime _NoAddr = Optional[MutPointer[NoneType, MutUnsafeUntrackedOrigin]]
+
+
+@inline(.always)
+def socket(domain: c_int, type: c_int, protocol: c_int) -> c_int:
+    return external_call["socket", c_int](domain, type, protocol)
+
+
+@inline(.always)
+def socketpair[
+    T: AnyType, //
+](domain: c_int, type: c_int, protocol: c_int, fds: MutPointer[T, _]) -> c_int:
+    """`socketpair(2)`. `fds` has room for two `c_int`s."""
+    return external_call["socketpair", c_int](domain, type, protocol, fds)
+
+
+@inline(.always)
+def bind[
+    T: AnyType, //
+](fd: c_int, addr: ImmPointer[T, _], addrlen: socklen_t) -> c_int:
+    return external_call["bind", c_int](fd, addr, addrlen)
+
+
+@inline(.always)
+def listen(fd: c_int, backlog: c_int) -> c_int:
+    return external_call["listen", c_int](fd, backlog)
+
+
+@inline(.always)
+def connect[
+    T: AnyType, //
+](fd: c_int, addr: ImmPointer[T, _], addrlen: socklen_t) -> c_int:
+    return external_call["connect", c_int](fd, addr, addrlen)
+
+
+@inline(.always)
+def accept(fd: c_int) -> c_int:
+    """`accept(2)` without the peer's address."""
+    return external_call["accept", c_int](fd, _NoAddr(None), _NoAddr(None))
+
+
+@inline(.always)
+def accept[
+    T: AnyType, L: AnyType, //
+](fd: c_int, addr: MutPointer[T, _], addrlen: MutPointer[L, _]) -> c_int:
+    """`accept(2)`. `addrlen` is a `socklen_t`: the room in `addr`, then the
+    size written."""
+    return external_call["accept", c_int](fd, Optional(addr), Optional(addrlen))
+
+
+@inline(.always)
+def accept4(fd: c_int, flags: c_int) -> c_int:
+    """`accept4(2)`, Linux only, without the peer's address."""
+    comptime assert CompilationTarget.is_linux(), "accept4 is only on Linux"
+    return external_call["accept4", c_int](
+        fd, _NoAddr(None), _NoAddr(None), flags
+    )
+
+
+@inline(.always)
+def accept4[
+    T: AnyType, L: AnyType, //
+](
+    fd: c_int,
+    addr: MutPointer[T, _],
+    addrlen: MutPointer[L, _],
+    flags: c_int,
+) -> c_int:
+    """`accept4(2)`, Linux only."""
+    comptime assert CompilationTarget.is_linux(), "accept4 is only on Linux"
+    return external_call["accept4", c_int](
+        fd, Optional(addr), Optional(addrlen), flags
+    )
+
+
+@inline(.always)
+def send[
+    T: AnyType, //
+](fd: c_int, buf: ImmPointer[T, _], len: c_size_t, flags: c_int) -> c_ssize_t:
+    return external_call["send", c_ssize_t](fd, buf, len, flags)
+
+
+@inline(.always)
+def recv[
+    T: AnyType, //
+](fd: c_int, buf: MutPointer[T, _], len: c_size_t, flags: c_int) -> c_ssize_t:
+    return external_call["recv", c_ssize_t](fd, buf, len, flags)
+
+
+@inline(.always)
+def sendto[
+    T: AnyType, A: AnyType, //
+](
+    fd: c_int,
+    buf: ImmPointer[T, _],
+    len: c_size_t,
+    flags: c_int,
+    addr: ImmPointer[A, _],
+    addrlen: socklen_t,
+) -> c_ssize_t:
+    return external_call["sendto", c_ssize_t](
+        fd, buf, len, flags, addr, addrlen
+    )
+
+
+@inline(.always)
+def recvfrom[
+    T: AnyType, A: AnyType, L: AnyType, //
+](
+    fd: c_int,
+    buf: MutPointer[T, _],
+    len: c_size_t,
+    flags: c_int,
+    addr: MutPointer[A, _],
+    addrlen: MutPointer[L, _],
+) -> c_ssize_t:
+    return external_call["recvfrom", c_ssize_t](
+        fd, buf, len, flags, Optional(addr), Optional(addrlen)
+    )
+
+
+@inline(.always)
+def shutdown(fd: c_int, how: c_int) -> c_int:
+    return external_call["shutdown", c_int](fd, how)
+
+
+@inline(.always)
+def getsockname[
+    T: AnyType, L: AnyType, //
+](fd: c_int, addr: MutPointer[T, _], addrlen: MutPointer[L, _]) -> c_int:
+    return external_call["getsockname", c_int](fd, addr, addrlen)
+
+
+@inline(.always)
+def getpeername[
+    T: AnyType, L: AnyType, //
+](fd: c_int, addr: MutPointer[T, _], addrlen: MutPointer[L, _]) -> c_int:
+    return external_call["getpeername", c_int](fd, addr, addrlen)
+
+
+@inline(.always)
+def setsockopt[
+    T: AnyType, //
+](
+    fd: c_int,
+    level: c_int,
+    name: c_int,
+    value: ImmPointer[T, _],
+    len: socklen_t,
+) -> c_int:
+    return external_call["setsockopt", c_int](fd, level, name, value, len)
+
+
+@inline(.always)
+def getsockopt[
+    T: AnyType, L: AnyType, //
+](
+    fd: c_int,
+    level: c_int,
+    name: c_int,
+    value: MutPointer[T, _],
+    len: MutPointer[L, _],
+) -> c_int:
+    return external_call["getsockopt", c_int](fd, level, name, value, len)
+
+
+@inline(.always)
+def poll[
+    T: AnyType, //
+](fds: MutPointer[T, _], nfds: nfds_t, timeout_ms: c_int) -> c_int:
+    """`poll(2)`. Each entry of `fds` is 8 bytes: a `c_int` descriptor, then
+    two `c_short`s, the events wanted and the events seen."""
+    return external_call["poll", c_int](fds, nfds, timeout_ms)
