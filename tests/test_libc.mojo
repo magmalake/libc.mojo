@@ -1,7 +1,7 @@
 """Calls every function once and checks what it did."""
 
 import libc
-from std.ffi import CStringSpan, c_int, c_short, c_uint, c_ulong
+from std.ffi import CStringSpan, c_char, c_int, c_long, c_short, c_uint, c_ulong
 from std.os import getenv
 from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -422,6 +422,254 @@ def _count(arg: libc.ThreadArg) -> libc.ThreadArg:
     s.thread = libc.pthread_self()
     _ = libc.pthread_cond_broadcast(s.cond.unsafe_ptr())
     return arg
+
+
+def test_paths() raises:
+    var cwd = Array[UInt8, 4096](fill=0)
+    assert_true(libc.getcwd(cwd.unsafe_ptr(), 4096))
+    var here = String(
+        CStringSpan(unsafe_from_ptr=cwd.unsafe_ptr().unsafe_bitcast[c_char]())
+    )
+    var name = _path("XXXXXX")
+    var room = Array[UInt8, 4096](fill=0)
+    for i in range(name.byte_length()):
+        room[i] = name.as_bytes()[i]
+    var made = room.unsafe_ptr().unsafe_bitcast[c_char]()
+    assert_true(libc.mkdtemp(made))
+    var dir = String(CStringSpan(unsafe_from_ptr=made))
+    assert_false(dir.endswith("XXXXXX"))
+    assert_equal(libc.chdir(dir.as_c_string_span()), 0)
+    var a = String("a")
+    var b = String("b")
+    var old = libc.umask(0o077)
+    var fd = libc.creat(a.as_c_string_span(), 0o666)
+    assert_equal(libc.umask(old), 0o077)
+    assert_true(fd >= 0)
+    assert_equal(libc.flock(fd, 2 | 4), 0)  # LOCK_EX | LOCK_NB
+    assert_equal(libc.close(fd), 0)
+    assert_equal(libc.link(a.as_c_string_span(), b.as_c_string_span()), 0)
+    # AT_FDCWD, O_RDWR. A process sees the lock of another open file.
+    fd = libc.openat(c_int(-100 if LINUX else -2), b.as_c_string_span(), 2)
+    assert_true(fd >= 0)
+    assert_equal(libc.close(fd), 0)
+    assert_equal(libc.access(a.as_c_string_span(), 4), 0)
+    assert_equal(libc.chmod(a.as_c_string_span(), 0), 0)
+    assert_equal(libc.chmod(a.as_c_string_span(), 0o600), 0)
+    var full = Array[UInt8, 4096](fill=0)
+    assert_true(libc.realpath(a.as_c_string_span(), full.unsafe_ptr()))
+    var none = String("none")
+    assert_false(libc.realpath(none.as_c_string_span(), full.unsafe_ptr()))
+    assert_equal(libc.readlink(a.as_c_string_span(), full.unsafe_ptr(), 10), -1)
+    var fs = Array[UInt64, 280](fill=0)
+    assert_equal(libc.statfs(a.as_c_string_span(), fs.unsafe_ptr()), 0)
+    # A stream: write through it, then read the file.
+    var mode = String("w")
+    var hey: Array[UInt8, 3] = [104, 101, 121]
+    var f = libc.fopen(a.as_c_string_span(), mode.as_c_string_span())
+    assert_true(Bool(f))
+    assert_true(libc.fileno(f) > 2)
+    assert_equal(libc.fwrite(hey.unsafe_ptr(), 1, 3, f), 3)
+    assert_equal(libc.fflush(f), 0)
+    assert_equal(libc.fclose(f), 0)
+    fd = libc.open(a.as_c_string_span(), 0, 0)
+    var got: Array[UInt8, 4] = [0, 0, 0, 0]
+    assert_equal(libc.read(fd, got.unsafe_ptr(), 4), 3)
+    assert_equal(got[2], 121)
+    assert_equal(libc.close(fd), 0)
+    mode = "r"
+    assert_false(
+        Bool(libc.fopen(none.as_c_string_span(), mode.as_c_string_span()))
+    )
+    comptime if LINUX:
+        var fds: Array[c_int, 2] = [-1, -1]
+        assert_equal(libc.pipe2(fds.unsafe_ptr(), 0o2000000), 0)
+        assert_equal(libc.fcntl(fds[0], 1), 1)  # F_GETFD: FD_CLOEXEC
+        assert_equal(libc.close(fds[0]) + libc.close(fds[1]), 0)
+    assert_equal(libc.unlink(a.as_c_string_span()), 0)
+    assert_equal(libc.unlink(b.as_c_string_span()), 0)
+    assert_equal(libc.chdir(here.as_c_string_span()), 0)
+
+
+def _run(how: Int) raises -> Int:
+    """The exit code of `/bin/sh -c 'exit 7'` started one of four ways."""
+    var sh = String("/bin/sh")
+    var c = String("-c")
+    var script = String("test $V = 7 && exit 7")
+    var v = String("V=7")
+    var argv: Array[UInt64, 4] = [
+        UInt64(Int(sh.as_c_string_span().ptr())),
+        UInt64(Int(c.as_c_string_span().ptr())),
+        UInt64(Int(script.as_c_string_span().ptr())),
+        0,
+    ]
+    var envp: Array[UInt64, 2] = [UInt64(Int(v.as_c_string_span().ptr())), 0]
+    var key = String("V")
+    var seven = String("7")
+    assert_equal(
+        libc.setenv(key.as_c_string_span(), seven.as_c_string_span(), 1), 0
+    )
+    var pid: c_int = 0
+    var path = String("/bin/sh")
+    if how == 3:
+        var attr = Array[UInt64, 64](fill=0)
+        var actions = Array[UInt64, 16](fill=0)
+        var set = Array[UInt64, 16](fill=0)
+        assert_equal(libc.posix_spawnattr_init(attr.unsafe_ptr()), 0)
+        assert_equal(
+            libc.posix_spawn_file_actions_init(actions.unsafe_ptr()), 0
+        )
+        assert_equal(
+            libc.posix_spawnattr_setsigmask(
+                attr.unsafe_ptr(), set.unsafe_ptr()
+            ),
+            0,
+        )
+        assert_equal(
+            libc.posix_spawnattr_setsigdefault(
+                attr.unsafe_ptr(), set.unsafe_ptr()
+            ),
+            0,
+        )
+        assert_equal(
+            libc.posix_spawnattr_setflags(attr.unsafe_ptr(), 0x04 | 0x08), 0
+        )
+        comptime if not LINUX:
+            assert_equal(
+                libc.posix_spawn_file_actions_addinherit_np(
+                    actions.unsafe_ptr(), 1
+                ),
+                0,
+            )
+        assert_equal(
+            libc.posix_spawn(
+                Pointer(to=pid),
+                path.as_c_string_span(),
+                actions.unsafe_ptr(),
+                attr.unsafe_ptr(),
+                argv.unsafe_ptr(),
+                envp.unsafe_ptr(),
+            ),
+            0,
+        )
+        assert_equal(
+            libc.posix_spawn_file_actions_destroy(actions.unsafe_ptr()), 0
+        )
+        assert_equal(libc.posix_spawnattr_destroy(attr.unsafe_ptr()), 0)
+    else:
+        pid = libc.fork()
+        if pid == 0:
+            _ = libc.setpgid(0, 0)
+            _ = libc.setpriority(0, 0, 5)
+            if how == 0:
+                _ = libc.execv(path.as_c_string_span(), argv.unsafe_ptr())
+            elif how == 1:
+                _ = libc.execvp(path.as_c_string_span(), argv.unsafe_ptr())
+            else:
+                _ = libc.execve(
+                    path.as_c_string_span(),
+                    argv.unsafe_ptr(),
+                    envp.unsafe_ptr(),
+                )
+            libc._exit(1)
+    var status: c_int = 0
+    var usage = Array[UInt64, 32](fill=0)
+    assert_equal(
+        libc.wait4(pid, Pointer(to=status), 0, usage.unsafe_ptr()), pid
+    )
+    assert_true(usage[4] > 0)  # ru_maxrss
+    _ = (sh^, c^, script^, v^)
+    return Int(status >> 8)
+
+
+def test_running_programs() raises:
+    for how in range(4):
+        assert_equal(_run(how), 7)
+    var command = String("exit 3")
+    assert_equal(libc.system(command.as_c_string_span()) >> 8, 3)
+
+
+def test_limits_and_signals() raises:
+    var usage = Array[UInt64, 32](fill=0)
+    assert_equal(libc.getrusage(0, usage.unsafe_ptr()), 0)
+    assert_true(usage[4] > 0)
+    var nofile = c_int(7 if LINUX else 8)
+    var limit: Array[UInt64, 2] = [0, 0]
+    assert_equal(libc.getrlimit(nofile, limit.unsafe_ptr()), 0)
+    assert_true(limit[0] > 0)
+    assert_equal(libc.setrlimit(nofile, limit.unsafe_ptr()), 0)
+    # Block SIGUSR1, see it in the old mask, then restore the mask.
+    var usr1 = 10 if LINUX else 30
+    var set = Array[UInt64, 16](fill=0)
+    var old = Array[UInt64, 16](fill=0)
+    var was = Array[UInt64, 16](fill=0)
+    var setmask = c_int(2 if LINUX else 3)
+    set[0] = UInt64(1) << UInt64(usr1 - 1)
+    assert_equal(
+        libc.sigprocmask(setmask, set.unsafe_ptr(), was.unsafe_ptr()), 0
+    )
+    assert_equal(
+        libc.sigprocmask(setmask, was.unsafe_ptr(), old.unsafe_ptr()), 0
+    )
+    assert_equal(old[0] & 0xFFFFFFFF, set[0])
+    assert_equal(libc.sigprocmask(setmask, was.unsafe_ptr()), 0)
+    # SIG_IGN is 1 and the handler is the first word.
+    var act = Array[UInt64, 32](fill=0)
+    var before = Array[UInt64, 32](fill=0)
+    act[0] = 1
+    assert_equal(libc.sigaction(c_int(usr1), act.unsafe_ptr()), 0)
+    act[0] = 0
+    assert_equal(
+        libc.sigaction(c_int(usr1), act.unsafe_ptr(), before.unsafe_ptr()), 0
+    )
+    assert_equal(before[0], 1)
+
+
+def test_more_system() raises:
+    assert_true(libc.time() > 1_700_000_000)
+    var malloc = String("malloc")
+    assert_true(Bool(libc.dlsym(malloc.as_c_string_span())))
+    comptime if LINUX:
+        assert_true(libc.getauxval(6) >= 4096)  # AT_PAGESZ
+        var getpid_number = c_long(
+            39
+        ) if CompilationTarget.is_x86() else c_long(172)
+        assert_equal(Int(libc.syscall(getpid_number)), Int(libc.getpid()))
+        var cpus = Array[UInt64, 16](fill=0)
+        assert_equal(
+            libc.pthread_getaffinity_np(
+                libc.pthread_self(), 128, cpus.unsafe_ptr()
+            ),
+            0,
+        )
+        assert_true(cpus[0] != 0)
+    else:
+        var key = String("hw.pagesize")
+        var value: Int = 0
+        var size: Int = 8
+        assert_equal(
+            libc.sysctlbyname(
+                key.as_c_string_span(), Pointer(to=value), Pointer(to=size)
+            ),
+            0,
+        )
+        assert_equal(value, Int(libc.getpagesize()))
+    var list: UInt64 = 0
+    assert_equal(libc.getifaddrs(Pointer(to=list)), 0)
+    assert_true(list != 0)
+    libc.freeifaddrs(
+        MutPointer[UInt8, MutUnsafeUntrackedOrigin](
+            unsafe_from_address=Int(list)
+        )
+    )
+    var attr = Array[UInt64, 8](fill=0)
+    var stack: Int = 0
+    assert_equal(libc.pthread_attr_init(attr.unsafe_ptr()), 0)
+    assert_equal(libc.pthread_attr_setstacksize(attr.unsafe_ptr(), 1 << 20), 0)
+    assert_equal(
+        libc.pthread_attr_getstacksize(attr.unsafe_ptr(), Pointer(to=stack)), 0
+    )
+    assert_equal(stack, 1 << 20)
+    assert_equal(libc.pthread_attr_destroy(attr.unsafe_ptr()), 0)
 
 
 def test_threads() raises:

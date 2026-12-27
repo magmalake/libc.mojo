@@ -2,12 +2,15 @@
 
 from std.ffi import (
     CStringSpan,
+    c_char,
     c_int,
     c_size_t,
     c_ssize_t,
+    c_uint,
     c_ulong,
     external_call,
 )
+from std.sys.info import CompilationTarget
 
 from .types import off_t
 
@@ -114,3 +117,104 @@ def utimes(path: CStringSpan[_]) -> c_int:
     return external_call["utimes", c_int](
         path, Optional[ImmPointer[NoneType, ImmUnsafeUntrackedOrigin]](None)
     )
+
+
+@inline(.always)
+def access(path: CStringSpan[_], mode: c_int) -> c_int:
+    return external_call["access", c_int](path, mode)
+
+
+@inline(.always)
+def chdir(path: CStringSpan[_]) -> c_int:
+    return external_call["chdir", c_int](path)
+
+
+@inline(.always)
+def chmod(path: CStringSpan[_], mode: c_uint) -> c_int:
+    return external_call["chmod", c_int](path, mode)
+
+
+@inline(.always)
+def creat(path: CStringSpan[_], mode: c_uint) -> c_int:
+    return external_call["creat", c_int](path, mode)
+
+
+@inline(.always)
+def flock(fd: c_int, operation: c_int) -> c_int:
+    return external_call["flock", c_int](fd, operation)
+
+
+@inline(.always)
+def getcwd[T: AnyType, //](buf: MutPointer[T, _], size: c_size_t) -> Bool:
+    """`getcwd(3)`: writes the path to `buf`. False on failure, where C returns
+    NULL."""
+    var r = external_call[
+        "getcwd", Optional[Pointer[c_char, MutUnsafeUntrackedOrigin]]
+    ](buf, size)
+    return Bool(r)
+
+
+@inline(.always)
+def link(old: CStringSpan[_], new: CStringSpan[_]) -> c_int:
+    return external_call["link", c_int](old, new)
+
+
+@inline(.always)
+def mkdtemp[T: AnyType, //](template: MutPointer[T, _]) -> Bool:
+    """`mkdtemp(3)`: makes a directory and writes its name over the final
+    `XXXXXX` of `template`. False on failure, where C returns NULL."""
+    var r = external_call[
+        "mkdtemp", Optional[Pointer[c_char, MutUnsafeUntrackedOrigin]]
+    ](template)
+    return Bool(r)
+
+
+@inline(.always)
+def openat[
+    *Ts: TrivialRegisterPassable
+](dir: c_int, path: CStringSpan[_], flags: c_int, *args: *Ts) -> c_int:
+    """`openat(2)`. Variadic after `flags`: the mode, as a `c_int`."""
+    return external_call["openat", c_int, num_fixed_args=3](
+        dir, path, flags, *args
+    )
+
+
+@inline(.always)
+def pipe2[T: AnyType, //](fds: MutPointer[T, _], flags: c_int) -> c_int:
+    """`pipe2(2)`, Linux only. `fds` has room for two `c_int`s."""
+    comptime assert CompilationTarget.is_linux(), "pipe2 is only on Linux"
+    return external_call["pipe2", c_int](fds, flags)
+
+
+@inline(.always)
+def readlink[
+    T: AnyType, //
+](path: CStringSpan[_], buf: MutPointer[T, _], size: c_size_t) -> c_ssize_t:
+    """`readlink(2)`. What it writes has no NUL at the end."""
+    return external_call["readlink", c_ssize_t](path, buf, size)
+
+
+@inline(.always)
+def realpath[
+    T: AnyType, //
+](path: CStringSpan[_], resolved: MutPointer[T, _]) -> Bool:
+    """`realpath(3)`. `resolved` has room for `PATH_MAX` bytes: 4096 on Linux
+    and 1024 on macOS. False on failure, where C returns NULL."""
+    var r = external_call[
+        "realpath", Optional[Pointer[c_char, MutUnsafeUntrackedOrigin]]
+    ](path, resolved)
+    return Bool(r)
+
+
+@inline(.always)
+def statfs[
+    T: AnyType, //
+](path: CStringSpan[_], buf: MutPointer[T, _]) -> c_int:
+    """`statfs(2)`. `buf` is a `struct statfs`: 120 bytes on Linux, 2168 on
+    macOS."""
+    return external_call["statfs", c_int](path, buf)
+
+
+@inline(.always)
+def umask(mask: c_uint) -> c_uint:
+    return external_call["umask", c_uint](mask)

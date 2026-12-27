@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.3 - 2026-12-26
+
+- Added the other C functions that magmalake's libraries call: paths and
+  permissions, `FILE *` streams, `exec` and `posix_spawn`, resource limits and
+  usage, signal masks and actions, `syscall`, `sysctlbyname`, `dlsym`,
+  `getifaddrs` and CPU affinity.
+
 ## 0.1.2 - 2026-12-26
 
 - Added `writev`, `sendmsg`, `sendmmsg`, `recvmmsg`, `eventfd`,

@@ -75,6 +75,17 @@ def pthread_setaffinity_np[
 
 
 @inline(.always)
+def pthread_getaffinity_np[
+    T: AnyType, //
+](thread: pthread_t, size: c_size_t, cpus: MutPointer[T, _]) -> c_int:
+    """`pthread_getaffinity_np(3)`, Linux only."""
+    comptime assert (
+        CompilationTarget.is_linux()
+    ), "pthread_getaffinity_np is only on Linux"
+    return external_call["pthread_getaffinity_np", c_int](thread, size, cpus)
+
+
+@inline(.always)
 def pthread_attr_init[T: AnyType, //](attr: MutPointer[T, _]) -> c_int:
     return external_call["pthread_attr_init", c_int](attr)
 
@@ -82,6 +93,14 @@ def pthread_attr_init[T: AnyType, //](attr: MutPointer[T, _]) -> c_int:
 @inline(.always)
 def pthread_attr_destroy[T: AnyType, //](attr: MutPointer[T, _]) -> c_int:
     return external_call["pthread_attr_destroy", c_int](attr)
+
+
+@inline(.always)
+def pthread_attr_getstacksize[
+    T: AnyType, S: AnyType, //
+](attr: ImmPointer[T, _], size: MutPointer[S, _]) -> c_int:
+    """`pthread_attr_getstacksize(3)`. `size` is a `size_t`."""
+    return external_call["pthread_attr_getstacksize", c_int](attr, size)
 
 
 @inline(.always)

@@ -1,4 +1,4 @@
-"""Names and addresses: netdb.h and arpa/inet.h."""
+"""Names and addresses: netdb.h, arpa/inet.h and ifaddrs.h."""
 
 from std.ffi import CStringSpan, c_char, c_int, external_call
 
@@ -67,3 +67,15 @@ def inet_ntop[
         "inet_ntop", ImmPointer[c_char, ImmUnsafeUntrackedOrigin]
     ](family, src, dst, size)
     return Int(r) != 0
+
+
+@inline(.always)
+def getifaddrs[T: AnyType, //](list: MutPointer[T, _]) -> c_int:
+    """`getifaddrs(3)`. `list` receives the list's address; pass it to
+    `freeifaddrs`."""
+    return external_call["getifaddrs", c_int](list)
+
+
+@inline(.always)
+def freeifaddrs[T: AnyType, //](list: MutPointer[T, _]):
+    external_call["freeifaddrs", NoneType](list)
