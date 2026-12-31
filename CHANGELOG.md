@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Added `getenv`, `tcgetattr` and `tcsetattr`.
+
 ## 0.1.3 - 2026-12-26
 
 - Added the other C functions that magmalake's libraries call: paths and
