@@ -8,7 +8,7 @@ from std.ffi import c_int, c_size_t, c_uint, external_call
 from std.sys.info import CompilationTarget
 
 # `sched_yield` was here until 0.1.3, and is still importable from here.
-from .sched import sched_yield
+from .sched import sched_yield  # noqa: unused-import
 from .types import pthread_key_t, pthread_t
 
 comptime ThreadArg = MutPointer[UInt8, MutUnsafeUntrackedOrigin]

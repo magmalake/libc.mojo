@@ -13,11 +13,12 @@ from std.ffi import (
 from std.sys.info import CompilationTarget
 
 # Here until 0.1.3, and still importable from here.
-from .dlfcn import dlsym
-from .sched import sched_getaffinity, sched_setaffinity
-from .stdlib import setenv, strtod, system
-from .string import strerror
-from .system import getauxval, gethostname, sysconf, sysctlbyname
+from .dlfcn import dlsym  # noqa: unused-import
+from .sched import sched_getaffinity, sched_setaffinity  # noqa: unused-import
+from .stdlib import setenv, strtod, system  # noqa: unused-import
+from .string import strerror  # noqa: unused-import
+from .system import getauxval, gethostname  # noqa: unused-import
+from .system import sysconf, sysctlbyname  # noqa: unused-import
 
 
 @inline(.always)

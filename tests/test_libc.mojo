@@ -1,6 +1,8 @@
 """Calls every function once and checks what it did."""
 
 import libc
+from libc import process
+from libc.pthread import sched_yield
 from std.ffi import CStringSpan, c_char, c_int, c_long, c_short, c_uint, c_ulong
 from std.os import getenv, getuid as std_getuid
 from std.sys.info import CompilationTarget
@@ -1105,23 +1107,34 @@ def test_spawning_on_path() raises:
 
 def test_old_module_paths() raises:
     """Paths that worked in 0.1.3."""
-    from libc.process import (
-        dlsym,
-        getauxval,
-        gethostname,
-        sched_getaffinity,
-        sched_setaffinity,
-        setenv,
-        strerror,
-        strtod,
-        sysconf,
-        sysctlbyname,
-        system,
-    )
-    from libc.pthread import sched_yield
-
+    var text = String("2.5")
+    var name = String("LIBC_MOJO_OLD")
+    var t = text.as_c_string_span()
+    var n = name.as_c_string_span()
     assert_equal(sched_yield(), 0)
-    assert_true(sysconf(NPROCESSORS) > 0)
+    assert_equal(process.strtod(t), 2.5)
+    assert_equal(process.setenv(n, t, 1), 0)
+    assert_equal(process.system(t) >> 8, 127)
+    assert_true(process.sysconf(NPROCESSORS) > 0)
+    assert_true(process.strerror(2)[] != 0)
+    assert_false(Bool(process.dlsym(n)))
+    var host = Array[UInt8, 256](fill=0)
+    assert_equal(process.gethostname(host.unsafe_ptr(), 256), 0)
+    comptime if LINUX:
+        assert_true(process.getauxval(6) >= 4096)
+        var cpus = Array[UInt64, 16](fill=0)
+        assert_true(process.sched_getaffinity(0, 128, cpus.unsafe_ptr()) >= 0)
+        assert_equal(process.sched_setaffinity(0, 128, cpus.unsafe_ptr()), 0)
+    else:
+        var key = String("hw.pagesize")
+        var value: Int = 0
+        var size: Int = 8
+        assert_equal(
+            process.sysctlbyname(
+                key.as_c_string_span(), Pointer(to=value), Pointer(to=size)
+            ),
+            0,
+        )
 
 
 def test_the_rest() raises:
