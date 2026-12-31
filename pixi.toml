@@ -2,7 +2,7 @@
 authors = ["Marius S <39998+winding-lines@users.noreply.github.com>"]
 channels = ["https://conda.modular.com/max", "conda-forge"]
 name = "libc.mojo"
-version = "0.1.4"
+version = "0.1.5"
 description = "Shared C library declarations for Mojo, so packages that call the same C functions can be used in one program."
 preview = ["pixi-build"]
 platforms = ["osx-arm64", "linux-64", "linux-aarch64"]
@@ -10,12 +10,12 @@ platforms = ["osx-arm64", "linux-64", "linux-aarch64"]
 [tasks]
 # test_std compiles this package's declarations and the standard library's
 # into one program, which Mojo refuses if they differ.
-test = "mkdir -p build && mojo build -I src tests/test_std.mojo -o build/test-std && build/test-std && mojo build -I src tests/test_libc.mojo -o build/test-libc && build/test-libc"
+test = "sh tests/layout.sh && mkdir -p build && mojo build -I src tests/test_std.mojo -o build/test-std && build/test-std && mojo build -I src tests/test_libc.mojo -o build/test-libc && build/test-libc"
 lint = { cmd = "mojolint --lsp -I src src tests" }
 
 [package]
 name = "libc"
-version = "0.1.4"
+version = "0.1.5"
 description = "Shared C library declarations for Mojo, so packages that call the same C functions can be used in one program."
 homepage = "https://magmalake.dev"
 repository = "https://github.com/magmalake/libc.mojo"

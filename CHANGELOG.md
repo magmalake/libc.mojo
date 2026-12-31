@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.5 - 2026-12-31
+
+- Fixed the compiler crashing on packages built with 0.1.3, such as evloop.
+  0.1.4 moved 12 functions to other modules, and a compiled package looks for a
+  function in the module it was built with. They are back where they were, and
+  the new paths still work.
+
 ## 0.1.4 - 2026-12-31
 
 - Added `getenv`, `tcgetattr` and `tcsetattr`.

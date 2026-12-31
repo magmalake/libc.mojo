@@ -7,8 +7,6 @@ size: 64 bytes hold any of them on Linux and macOS.
 from std.ffi import c_int, c_size_t, c_uint, external_call
 from std.sys.info import CompilationTarget
 
-# `sched_yield` was here until 0.1.3, and is still importable from here.
-from .sched import sched_yield  # noqa: unused-import
 from .types import pthread_key_t, pthread_t
 
 comptime ThreadArg = MutPointer[UInt8, MutUnsafeUntrackedOrigin]
@@ -277,3 +275,9 @@ def pthread_set_qos_class_self_np(qos: c_uint, priority: c_int) -> c_int:
         CompilationTarget.is_macos()
     ), "pthread_set_qos_class_self_np is only on macOS"
     return external_call["pthread_set_qos_class_self_np", c_int](qos, priority)
+
+
+# From sched.h. It was released here, so it stays: see tests/layout.sh.
+@inline(.always)
+def sched_yield() -> c_int:
+    return external_call["sched_yield", c_int]()

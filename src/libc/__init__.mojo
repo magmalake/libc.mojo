@@ -16,8 +16,10 @@ How each declaration was chosen:
 2. Otherwise the C header: an address is a pointer, never an `Int`; one that
    callers pass as NULL is an `Optional`; and a variadic function says so.
 
-A released declaration never changes. New ones are only added, so a package
-can depend on a range of versions.
+A released declaration never changes, and stays in the module it was released
+in. New ones are only added, so a package can depend on a range of versions: a
+compiled package refers to a function by its module, and the compiler crashes if
+it isn't defined there (`tests/layout.sh`).
 """
 
 from .dirent import (
@@ -28,7 +30,6 @@ from .dirent import (
 )
 from .dlfcn import (
     dladdr,
-    dlsym,
 )
 from .errno import (
     errno_location,
@@ -123,10 +124,13 @@ from .netdb import (
 from .process import (
     _exit,
     alarm,
+    dlsym,
     execv,
     execve,
     execvp,
     fork,
+    getauxval,
+    gethostname,
     getpid,
     getppid,
     getrlimit,
@@ -139,6 +143,9 @@ from .process import (
     proc_listpids,
     proc_pidinfo,
     raise_,
+    sched_getaffinity,
+    sched_setaffinity,
+    setenv,
     setpgid,
     setpriority,
     setrlimit,
@@ -146,7 +153,12 @@ from .process import (
     sigaltstack,
     signal,
     sigprocmask,
+    strerror,
+    strtod,
     syscall,
+    sysconf,
+    sysctlbyname,
+    system,
     wait4,
     waitpid,
 )
@@ -182,16 +194,12 @@ from .pthread import (
     pthread_setaffinity_np,
     pthread_setspecific,
     pthread_sigmask,
+    sched_yield,
 )
 from .random import (
     arc4random_buf,
     getentropy,
     getrandom,
-)
-from .sched import (
-    sched_getaffinity,
-    sched_setaffinity,
-    sched_yield,
 )
 from .semaphore import (
     SemPtr,
@@ -264,23 +272,15 @@ from .stdlib import (
     free,
     getenv,
     malloc,
-    setenv,
-    strtod,
-    system,
 )
 from .string import (
     memcmp,
     memcpy,
     memmove,
     memset,
-    strerror,
     strlen,
 )
 from .system import (
-    getauxval,
-    gethostname,
-    sysconf,
-    sysctlbyname,
     uname,
 )
 from .termios import (
