@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.4 - 2026-12-31
 
 - Added `getenv`, `tcgetattr` and `tcsetattr`.
 - Added the other C functions that packages on Mojo Forge declare themselves:
