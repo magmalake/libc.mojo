@@ -1,35 +1,9 @@
 """Loaded libraries: dlfcn.h."""
 
-from std.ffi import CStringSpan, c_int, external_call
-from std.sys.info import CompilationTarget
+from std.ffi import c_int, external_call
 
-
-@inline(.always)
-def dlsym[
-    o: MutOrigin, //
-](handle: Optional[MutPointer[NoneType, o]], name: CStringSpan[_]) -> Optional[
-    Pointer[NoneType, MutUnsafeUntrackedOrigin]
-]:
-    """`dlsym(3)`. `None` is NULL."""
-    return external_call[
-        "dlsym", Optional[Pointer[NoneType, MutUnsafeUntrackedOrigin]]
-    ](handle, name)
-
-
-@inline(.always)
-def dlsym(
-    name: CStringSpan[_],
-) -> Optional[Pointer[NoneType, MutUnsafeUntrackedOrigin]]:
-    """`dlsym(3)` in the default scope, `RTLD_DEFAULT`: the program and the
-    libraries it loaded."""
-    # NULL on Linux and -2 on macOS, which a pointer can't be made from.
-    var handle = 0 if CompilationTarget.is_linux() else -2
-    return dlsym(
-        Pointer(to=handle).unsafe_bitcast[
-            Optional[MutPointer[NoneType, MutUnsafeUntrackedOrigin]]
-        ]()[],
-        name,
-    )
+# Defined where it was first released: see tests/layout.sh.
+from .process import dlsym  # noqa: unused-import
 
 
 @inline(.always)

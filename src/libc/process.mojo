@@ -3,21 +3,16 @@ sys/prctl.h."""
 
 from std.ffi import (
     CStringSpan,
+    c_char,
     c_int,
     c_long,
     c_pid_t,
+    c_size_t,
     c_uint,
+    c_ulong,
     external_call,
 )
 from std.sys.info import CompilationTarget
-
-# Here until 0.1.3, and still importable from here.
-from .dlfcn import dlsym  # noqa: unused-import
-from .sched import sched_getaffinity, sched_setaffinity  # noqa: unused-import
-from .stdlib import setenv, strtod, system  # noqa: unused-import
-from .string import strerror  # noqa: unused-import
-from .system import getauxval, gethostname  # noqa: unused-import
-from .system import sysconf, sysctlbyname  # noqa: unused-import
 
 
 @inline(.always)
@@ -269,3 +264,130 @@ def prctl[*Ts: TrivialRegisterPassable](option: c_int, *args: *Ts) -> c_int:
     """
     comptime assert CompilationTarget.is_linux(), "prctl is only on Linux"
     return external_call["prctl", c_int, num_fixed_args=1](option, *args)
+
+
+# These belong in other modules by their C header, which import them from here.
+# They were released here, so they stay: see tests/layout.sh.
+
+
+@inline(.always)
+def dlsym[
+    o: MutOrigin, //
+](handle: Optional[MutPointer[NoneType, o]], name: CStringSpan[_]) -> Optional[
+    Pointer[NoneType, MutUnsafeUntrackedOrigin]
+]:
+    """`dlsym(3)`. `None` is NULL."""
+    return external_call[
+        "dlsym", Optional[Pointer[NoneType, MutUnsafeUntrackedOrigin]]
+    ](handle, name)
+
+
+@inline(.always)
+def dlsym(
+    name: CStringSpan[_],
+) -> Optional[Pointer[NoneType, MutUnsafeUntrackedOrigin]]:
+    """`dlsym(3)` in the default scope, `RTLD_DEFAULT`: the program and the
+    libraries it loaded."""
+    # NULL on Linux and -2 on macOS, which a pointer can't be made from.
+    var handle = 0 if CompilationTarget.is_linux() else -2
+    return dlsym(
+        Pointer(to=handle).unsafe_bitcast[
+            Optional[MutPointer[NoneType, MutUnsafeUntrackedOrigin]]
+        ]()[],
+        name,
+    )
+
+
+@inline(.always)
+def sched_getaffinity[
+    T: AnyType, //
+](pid: c_pid_t, size: c_size_t, cpus: MutPointer[T, _]) -> c_int:
+    """`sched_getaffinity(2)`, Linux only."""
+    comptime assert (
+        CompilationTarget.is_linux()
+    ), "sched_getaffinity is only on Linux"
+    return external_call["sched_getaffinity", c_int](pid, size, cpus)
+
+
+@inline(.always)
+def sched_setaffinity[
+    T: AnyType, //
+](pid: c_pid_t, size: c_size_t, cpus: ImmPointer[T, _]) -> c_int:
+    """`sched_setaffinity(2)`, Linux only."""
+    comptime assert (
+        CompilationTarget.is_linux()
+    ), "sched_setaffinity is only on Linux"
+    return external_call["sched_setaffinity", c_int](pid, size, cpus)
+
+
+@inline(.always)
+def setenv(
+    name: CStringSpan[_], value: CStringSpan[_], overwrite: c_int
+) -> c_int:
+    return external_call["setenv", c_int](name, value, overwrite)
+
+
+@inline(.always)
+def strtod(text: CStringSpan[_]) -> Float64:
+    """`strtod(3)`, without where the number ended."""
+    return external_call["strtod", Float64](
+        text, Optional[MutPointer[NoneType, MutUnsafeUntrackedOrigin]](None)
+    )
+
+
+@inline(.always)
+def strtod[
+    E: AnyType, //
+](text: CStringSpan[_], end: MutPointer[E, _]) -> Float64:
+    """`strtod(3)`. `end` receives the address after the number."""
+    return external_call["strtod", Float64](text, Optional(end))
+
+
+@inline(.always)
+def system(command: CStringSpan[_]) -> c_int:
+    return external_call["system", c_int](command)
+
+
+@inline(.always)
+def strerror(code: c_int) -> ImmPointer[c_char, ImmUnsafeUntrackedOrigin]:
+    return external_call[
+        "strerror", ImmPointer[c_char, ImmUnsafeUntrackedOrigin]
+    ](code)
+
+
+@inline(.always)
+def getauxval(type: c_ulong) -> c_ulong:
+    """`getauxval(3)`, Linux only."""
+    comptime assert CompilationTarget.is_linux(), "getauxval is only on Linux"
+    return external_call["getauxval", c_ulong](type)
+
+
+@inline(.always)
+def gethostname[T: AnyType, //](name: MutPointer[T, _], len: c_size_t) -> c_int:
+    return external_call["gethostname", c_int](name, len)
+
+
+@inline(.always)
+def sysconf(name: c_int) -> c_long:
+    return external_call["sysconf", c_long](name)
+
+
+@inline(.always)
+def sysctlbyname[
+    T: AnyType, S: AnyType, //
+](
+    name: CStringSpan[_], old: MutPointer[T, _], old_size: MutPointer[S, _]
+) -> c_int:
+    """`sysctlbyname(3)`, macOS only: reads a value. `old_size` is a `size_t`:
+    the room in `old`, then the size written. `old` can't be NULL here: the
+    standard library declares a plain pointer."""
+    comptime assert (
+        CompilationTarget.is_macos()
+    ), "sysctlbyname is only on macOS"
+    return external_call["sysctlbyname", c_int](
+        name,
+        old,
+        old_size,
+        Optional[MutPointer[NoneType, MutUnsafeUntrackedOrigin]](None),
+        c_size_t(0),
+    )

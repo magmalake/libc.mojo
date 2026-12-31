@@ -3,14 +3,10 @@
 The bytes functions take lengths in bytes, not elements.
 """
 
-from std.ffi import CStringSpan, c_char, c_int, c_size_t, external_call
+from std.ffi import CStringSpan, c_int, c_size_t, external_call
 
-
-@inline(.always)
-def strerror(code: c_int) -> ImmPointer[c_char, ImmUnsafeUntrackedOrigin]:
-    return external_call[
-        "strerror", ImmPointer[c_char, ImmUnsafeUntrackedOrigin]
-    ](code)
+# Defined where it was first released: see tests/layout.sh.
+from .process import strerror  # noqa: unused-import
 
 
 @inline(.always)

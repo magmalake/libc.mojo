@@ -2,6 +2,9 @@
 
 from std.ffi import CStringSpan, c_char, c_int, c_size_t, external_call
 
+# Defined where they were first released: see tests/layout.sh.
+from .process import setenv, strtod, system  # noqa: unused-import
+
 
 @inline(.always)
 def getenv(
@@ -12,34 +15,6 @@ def getenv(
     return external_call[
         "getenv", Optional[ImmPointer[c_char, ImmUnsafeUntrackedOrigin]]
     ](name)
-
-
-@inline(.always)
-def setenv(
-    name: CStringSpan[_], value: CStringSpan[_], overwrite: c_int
-) -> c_int:
-    return external_call["setenv", c_int](name, value, overwrite)
-
-
-@inline(.always)
-def system(command: CStringSpan[_]) -> c_int:
-    return external_call["system", c_int](command)
-
-
-@inline(.always)
-def strtod(text: CStringSpan[_]) -> Float64:
-    """`strtod(3)`, without where the number ended."""
-    return external_call["strtod", Float64](
-        text, Optional[MutPointer[NoneType, MutUnsafeUntrackedOrigin]](None)
-    )
-
-
-@inline(.always)
-def strtod[
-    E: AnyType, //
-](text: CStringSpan[_], end: MutPointer[E, _]) -> Float64:
-    """`strtod(3)`. `end` receives the address after the number."""
-    return external_call["strtod", Float64](text, Optional(end))
 
 
 @inline(.always)
