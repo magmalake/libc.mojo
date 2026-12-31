@@ -55,3 +55,17 @@ def msync[
 @inline(.always)
 def getpagesize() -> c_int:
     return external_call["getpagesize", c_int]()
+
+
+@inline(.always)
+def madvise[
+    T: AnyType, //
+](addr: MutPointer[T, _], length: c_size_t, advice: c_int) -> c_int:
+    return external_call["madvise", c_int](addr, length, advice)
+
+
+@inline(.always)
+def mprotect[
+    T: AnyType, //
+](addr: MutPointer[T, _], length: c_size_t, prot: c_int) -> c_int:
+    return external_call["mprotect", c_int](addr, length, prot)

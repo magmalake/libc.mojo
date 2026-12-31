@@ -1,4 +1,5 @@
-"""Mach calls, macOS only: mach/mach_host.h and mach/vm_map.h.
+"""Mach calls, macOS only: mach/mach_host.h, mach/vm_map.h, mach/task.h
+and mach/mach_time.h.
 
 A port is a `c_uint`.
 """
@@ -65,3 +66,34 @@ def vm_deallocate(task: c_uint, address: c_size_t, size: c_size_t) -> c_int:
         CompilationTarget.is_macos()
     ), "vm_deallocate is only on macOS"
     return external_call["vm_deallocate", c_int](task, address, size)
+
+
+@inline(.always)
+def mach_absolute_time() -> UInt64:
+    """A clock that stops during sleep, in ticks: see `mach_timebase_info`."""
+    comptime assert (
+        CompilationTarget.is_macos()
+    ), "mach_absolute_time is only on macOS"
+    return external_call["mach_absolute_time", UInt64]()
+
+
+@inline(.always)
+def mach_timebase_info[T: AnyType, //](info: MutPointer[T, _]) -> c_int:
+    """`info` is two `c_uint`s: ticks times the first, divided by the second,
+    are nanoseconds."""
+    comptime assert (
+        CompilationTarget.is_macos()
+    ), "mach_timebase_info is only on macOS"
+    return external_call["mach_timebase_info", c_int](info)
+
+
+@inline(.always)
+def task_set_exception_ports(
+    task: c_uint, mask: c_uint, port: c_uint, behavior: c_int, flavor: c_int
+) -> c_int:
+    comptime assert (
+        CompilationTarget.is_macos()
+    ), "task_set_exception_ports is only on macOS"
+    return external_call["task_set_exception_ports", c_int](
+        task, mask, port, behavior, flavor
+    )

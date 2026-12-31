@@ -1,17 +1,20 @@
-"""Threads: pthread.h and sched.h.
+"""Threads: pthread.h.
 
 Attributes, mutexes and condition variables are buffers of the platform's
 size: 64 bytes hold any of them on Linux and macOS.
 """
 
-from std.ffi import c_int, c_size_t, external_call
+from std.ffi import c_int, c_size_t, c_uint, external_call
 from std.sys.info import CompilationTarget
 
-from .types import pthread_t
+# `sched_yield` was here until 0.1.3, and is still importable from here.
+from .sched import sched_yield  # noqa: unused-import
+from .types import pthread_key_t, pthread_t
 
 comptime ThreadArg = MutPointer[UInt8, MutUnsafeUntrackedOrigin]
 """C's `void *`, as a thread takes and returns it."""
 comptime StartRoutine = def(ThreadArg) thin -> ThreadArg
+comptime KeyDestructor = def(ThreadArg) thin -> None
 
 
 @inline(.always)
@@ -202,5 +205,75 @@ def pthread_cond_broadcast[T: AnyType, //](cond: MutPointer[T, _]) -> c_int:
 
 
 @inline(.always)
-def sched_yield() -> c_int:
-    return external_call["sched_yield", c_int]()
+def pthread_kill(thread: pthread_t, sig: c_int) -> c_int:
+    return external_call["pthread_kill", c_int](thread, sig)
+
+
+@inline(.always)
+def pthread_sigmask[T: AnyType, //](how: c_int, set: ImmPointer[T, _]) -> c_int:
+    """`pthread_sigmask(3)`: `sigprocmask` for this thread. Returns the error,
+    and doesn't set `errno`."""
+    return external_call["pthread_sigmask", c_int](
+        how,
+        Optional(set),
+        Optional[MutPointer[NoneType, MutUnsafeUntrackedOrigin]](None),
+    )
+
+
+@inline(.always)
+def pthread_sigmask[
+    T: AnyType, O: AnyType, //
+](how: c_int, set: ImmPointer[T, _], old: MutPointer[O, _]) -> c_int:
+    return external_call["pthread_sigmask", c_int](
+        how, Optional(set), Optional(old)
+    )
+
+
+@inline(.always)
+def pthread_key_create(key: MutPointer[pthread_key_t, _]) -> c_int:
+    """`pthread_key_create(3)`, without a destructor."""
+    return external_call["pthread_key_create", c_int](
+        key, Optional[MutPointer[NoneType, MutUnsafeUntrackedOrigin]](None)
+    )
+
+
+@inline(.always)
+def pthread_key_create(
+    key: MutPointer[pthread_key_t, _], destructor: KeyDestructor
+) -> c_int:
+    """`pthread_key_create(3)`. `destructor` gets a thread's value when the
+    thread ends, if that isn't NULL."""
+    # The same declaration as without one: a function that can be NULL.
+    var f = destructor
+    return external_call["pthread_key_create", c_int](
+        key,
+        Pointer(to=f).unsafe_bitcast[
+            Optional[MutPointer[NoneType, MutUnsafeUntrackedOrigin]]
+        ]()[],
+    )
+
+
+@inline(.always)
+def pthread_key_delete(key: pthread_key_t) -> c_int:
+    return external_call["pthread_key_delete", c_int](key)
+
+
+@inline(.always)
+def pthread_getspecific(key: pthread_key_t) -> Optional[ThreadArg]:
+    """`pthread_getspecific(3)`. `None` if this thread hasn't set one."""
+    return external_call["pthread_getspecific", Optional[ThreadArg]](key)
+
+
+@inline(.always)
+def pthread_setspecific(
+    key: pthread_key_t, value: Optional[ThreadArg]
+) -> c_int:
+    return external_call["pthread_setspecific", c_int](key, value)
+
+
+@inline(.always)
+def pthread_set_qos_class_self_np(qos: c_uint, priority: c_int) -> c_int:
+    comptime assert (
+        CompilationTarget.is_macos()
+    ), "pthread_set_qos_class_self_np is only on macOS"
+    return external_call["pthread_set_qos_class_self_np", c_int](qos, priority)

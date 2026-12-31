@@ -1,4 +1,5 @@
-"""Files and descriptors: unistd.h, fcntl.h, sys/ioctl.h, sys/statvfs.h."""
+"""Files and descriptors: unistd.h, fcntl.h, sys/stat.h, sys/ioctl.h and
+sys/statvfs.h."""
 
 from std.ffi import (
     CStringSpan,
@@ -223,3 +224,80 @@ def umask(mask: c_uint) -> c_uint:
 @inline(.always)
 def symlink(target: CStringSpan[_], path: CStringSpan[_]) -> c_int:
     return external_call["symlink", c_int](target, path)
+
+
+@inline(.always)
+def pread[
+    T: AnyType, //
+](
+    fd: c_int, buf: MutPointer[T, _], count: c_size_t, offset: off_t
+) -> c_ssize_t:
+    return external_call["pread", c_ssize_t](fd, buf, count, offset)
+
+
+@inline(.always)
+def pwrite[
+    T: AnyType, //
+](
+    fd: c_int, buf: ImmPointer[T, _], count: c_size_t, offset: off_t
+) -> c_ssize_t:
+    return external_call["pwrite", c_ssize_t](fd, buf, count, offset)
+
+
+@inline(.always)
+def lseek(fd: c_int, offset: off_t, whence: c_int) -> off_t:
+    # The standard library passes a struct that holds the descriptor, which is
+    # 32 bits on Linux and widened to 64 on macOS.
+    comptime if CompilationTarget.is_linux():
+        return external_call["lseek", off_t](fd, offset, Int(whence))
+    else:
+        return external_call["lseek", off_t](Int(fd), offset, Int(whence))
+
+
+@inline(.always)
+def fsync(fd: c_int) -> c_int:
+    return external_call["fsync", c_int](fd)
+
+
+@inline(.always)
+def stat[T: AnyType, //](path: CStringSpan[_], buf: MutPointer[T, _]) -> c_int:
+    """`stat(2)`. `buf` is a `struct stat`: 144 bytes on Linux x86-64 and macOS,
+    and 128 on Linux arm64. On Linux this calls `__xstat`, as the standard
+    library does: glibc before 2.33 has no `stat` to link to."""
+    comptime if CompilationTarget.is_linux():
+        return external_call["__xstat", c_int](c_int(0), path, buf)
+    else:
+        return external_call["stat", c_int](path, buf)
+
+
+@inline(.always)
+def lstat[T: AnyType, //](path: CStringSpan[_], buf: MutPointer[T, _]) -> c_int:
+    """`lstat(2)`: `stat`, for a symbolic link itself."""
+    comptime if CompilationTarget.is_linux():
+        return external_call["__lxstat", c_int](c_int(0), path, buf)
+    else:
+        return external_call["lstat", c_int](path, buf)
+
+
+@inline(.always)
+def fstat[T: AnyType, //](fd: c_int, buf: MutPointer[T, _]) -> c_int:
+    """`fstat(2)`: `stat`, for an open file."""
+    comptime if CompilationTarget.is_linux():
+        return external_call["__fxstat", c_int](c_int(0), fd, buf)
+    else:
+        return external_call["fstat", c_int](fd, buf)
+
+
+@inline(.always)
+def mkdir(path: CStringSpan[_], mode: c_uint) -> c_int:
+    return external_call["mkdir", c_int](path, Int(mode))
+
+
+@inline(.always)
+def rmdir(path: CStringSpan[_]) -> c_int:
+    return external_call["rmdir", c_int](path)
+
+
+@inline(.always)
+def unlinkat(dir: c_int, path: CStringSpan[_], flags: c_int) -> c_int:
+    return external_call["unlinkat", c_int](dir, path, flags)

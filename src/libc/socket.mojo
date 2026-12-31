@@ -4,7 +4,7 @@ byte buffer works as a `struct sockaddr`."""
 from std.ffi import c_int, c_size_t, c_ssize_t, c_uint, external_call
 from std.sys.info import CompilationTarget
 
-from .types import nfds_t, socklen_t
+from .types import nfds_t, off_t, socklen_t
 
 comptime _NoAddr = Optional[MutPointer[NoneType, MutUnsafeUntrackedOrigin]]
 
@@ -236,3 +236,61 @@ def poll[
     """`poll(2)`. Each entry of `fds` is 8 bytes: a `c_int` descriptor, then
     two `c_short`s, the events wanted and the events seen."""
     return external_call["poll", c_int](fds, nfds, timeout_ms)
+
+
+@inline(.always)
+def readv[
+    T: AnyType, //
+](fd: c_int, iov: ImmPointer[T, _], iovcnt: c_int) -> c_ssize_t:
+    """`readv(2)`. `iov` is as for `writev`."""
+    return external_call["readv", c_ssize_t](fd, iov, iovcnt)
+
+
+@inline(.always)
+def recvmsg[
+    T: AnyType, //
+](fd: c_int, msg: MutPointer[T, _], flags: c_int) -> c_ssize_t:
+    """`recvmsg(2)`. `msg` is a `struct msghdr`, as for `sendmsg`, and receives the
+    address's length and the flags."""
+    return external_call["recvmsg", c_ssize_t](fd, msg, flags)
+
+
+@inline(.always)
+def sendfile(socket: c_int, file: c_int, count: c_size_t) -> c_ssize_t:
+    """`sendfile(2)` as Linux has it, from the file's position."""
+    comptime assert CompilationTarget.is_linux(), "sendfile is only on Linux"
+    return external_call["sendfile", c_ssize_t](
+        socket, file, _NoAddr(None), count
+    )
+
+
+@inline(.always)
+def sendfile[
+    T: AnyType, //
+](
+    socket: c_int, file: c_int, offset: MutPointer[T, _], count: c_size_t
+) -> c_ssize_t:
+    """`sendfile(2)` as Linux has it. `offset` is an `off_t`, and receives where
+    it stopped."""
+    comptime assert CompilationTarget.is_linux(), "sendfile is only on Linux"
+    return external_call["sendfile", c_ssize_t](
+        socket, file, Optional(offset), count
+    )
+
+
+@inline(.always)
+def sendfile[
+    T: AnyType, //
+](
+    file: c_int,
+    socket: c_int,
+    offset: off_t,
+    length: MutPointer[T, _],
+    flags: c_int,
+) -> c_int:
+    """`sendfile(2)` as macOS has it: the file comes first. `length` is an
+    `off_t`, 0 for all of the file, and receives how much was sent."""
+    comptime assert CompilationTarget.is_macos(), "sendfile is only on macOS"
+    return external_call["sendfile", c_int](
+        file, socket, offset, length, _NoAddr(None), flags
+    )

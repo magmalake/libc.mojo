@@ -718,6 +718,404 @@ def test_terminal() raises:
     assert_equal(libc.tcsetattr(terminal, 0, before.unsafe_ptr()), -1)
 
 
+def test_bytes() raises:
+    guard case .some(a) = libc.malloc(16) else:
+        raise Error("malloc")
+    guard case .some(b) = libc.calloc(4, 4) else:
+        raise Error("calloc")
+    guard case .some(c) = libc.aligned_alloc(64, 128) else:
+        raise Error("aligned_alloc")
+    assert_equal(Int(c) % 64, 0)
+    assert_equal(Int(libc.memset(a, 7, 16)), Int(a))
+    assert_true(libc.memcmp(a, b, 16) > 0)
+    assert_equal(Int(libc.memcpy(b, a, 16)), Int(b))
+    assert_equal(libc.memcmp(a, b, 16), 0)
+    libc.free(a)
+    libc.free(b)
+    libc.free(c)
+    var bytes = [UInt8(1), UInt8(2), UInt8(3), UInt8(4)]
+    var p = bytes.unsafe_ptr()
+    var src = p.unsafe_origin_cast[MutUnsafeUntrackedOrigin]()
+    _ = libc.memmove(p.unsafe_offset(1), src, 3)
+    assert_equal(bytes[1], 1)
+    assert_equal(bytes[3], 3)
+    var text = String("hello")
+    assert_equal(libc.strlen(text.as_c_string_span()), 5)
+
+
+def test_numbers() raises:
+    assert_equal(libc.exp(0), 1)
+    assert_equal(libc.pow(2, 10), 1024)
+    assert_equal(libc.fmod(7, 4), 3)
+    var a = Array[UInt64, 4](fill=0)
+    assert_equal(libc.getentropy(a.unsafe_ptr(), 32), 0)
+    assert_true(a[0] != 0 and a[3] != 0)
+    comptime if LINUX:
+        assert_equal(libc.getrandom(a.unsafe_ptr(), 32, 0), 32)
+    else:
+        var before = a[3]
+        libc.arc4random_buf(a.unsafe_ptr(), 32)
+        assert_true(a[3] != before)
+
+
+def test_directories() raises:
+    var dir = _path("dir")
+    var inside = String(dir, "/inside")
+    var d = dir.as_c_string_span()
+    assert_equal(libc.mkdir(d, 0o700), 0)
+    assert_equal(libc.mkdir(d, 0o700), -1)
+    assert_equal(libc.errno_location()[], 17)  # EEXIST
+    var fd = libc.open(inside.as_c_string_span(), O_CREAT_RDWR, c_int(0o600))
+    assert_true(fd >= 0)
+    var data = [UInt8(1), UInt8(2), UInt8(3), UInt8(4)]
+    assert_equal(libc.pwrite(fd, data.unsafe_ptr(), 4, 6), 4)
+    var back = Array[UInt8, 4](fill=0)
+    assert_equal(libc.pread(fd, back.unsafe_ptr(), 4, 8), 2)
+    assert_equal(back[0], 3)
+    assert_equal(libc.lseek(fd, 0, 2), 10)
+    assert_equal(libc.lseek(fd, 6, 0), 6)
+    # Two buffers, 1 byte and 3.
+    var iov: Array[Int, 4] = [
+        Int(back.unsafe_ptr()),
+        1,
+        Int(back.unsafe_ptr()) + 1,
+        3,
+    ]
+    assert_equal(libc.readv(fd, iov.unsafe_ptr(), 2), 4)
+    assert_equal(back[3], 4)
+    assert_equal(libc.fsync(fd), 0)
+    # `st_size` is at byte 48 on Linux and 96 on macOS.
+    comptime SIZE = 6 if LINUX else 12
+    var st = Array[UInt64, 18](fill=0)
+    assert_equal(libc.fstat(fd, st.unsafe_ptr()), 0)
+    assert_equal(st[SIZE], 10)
+    st[SIZE] = 0
+    assert_equal(libc.stat(inside.as_c_string_span(), st.unsafe_ptr()), 0)
+    assert_equal(st[SIZE], 10)
+    st[SIZE] = 0
+    assert_equal(libc.lstat(inside.as_c_string_span(), st.unsafe_ptr()), 0)
+    assert_equal(st[SIZE], 10)
+    assert_equal(libc.close(fd), 0)
+
+    guard case .some(handle) = libc.opendir(d) else:
+        raise Error("opendir")
+    var found = 0
+    while case .some(entry) = libc.readdir(handle):
+        var name = entry.unsafe_bitcast[UInt8]().unsafe_offset(
+            19 if LINUX else 21
+        )
+        if String(unsafe_from_utf8_ptr=name) == "inside":
+            found += 1
+    assert_equal(found, 1)
+    assert_equal(libc.closedir(handle), 0)
+
+    var at = libc.open(d, c_int(0))
+    var name = String("inside")
+    assert_equal(libc.unlinkat(at, name.as_c_string_span(), 0), 0)
+    assert_equal(libc.close(at), 0)
+    assert_equal(libc.rmdir(d), 0)
+    assert_equal(libc.rmdir(d), -1)
+
+
+def test_streams() raises:
+    var path = _path("stream")
+    var mode = String("w+")
+    var f = libc.fopen(path.as_c_string_span(), mode.as_c_string_span())
+    assert_true(Bool(f))
+    var data = [UInt8(65), UInt8(66), UInt8(67)]
+    assert_equal(libc.fwrite(data.unsafe_ptr(), 1, 3, f), 3)
+    assert_equal(libc.ftell(f), 3)
+    assert_equal(libc.fseek(f, 1, 0), 0)
+    assert_equal(libc.fgetc(f), 66)
+    var back = Array[UInt8, 4](fill=0)
+    assert_equal(libc.feof(f), 0)
+    assert_equal(libc.fread(back.unsafe_ptr(), 1, 4, f), 1)
+    assert_equal(back[0], 67)
+    assert_true(libc.feof(f) != 0)
+    assert_equal(libc.fgetc(f), -1)
+    assert_equal(libc.fclose(f), 0)
+    # Standard input, from the file.
+    var was = libc.dup(0)
+    var fd = libc.open(path.as_c_string_span(), c_int(0))
+    assert_equal(libc.dup2(fd, 0), 0)
+    assert_equal(libc.getchar(), 65)
+    assert_equal(libc.dup2(was, 0), 0)
+    assert_equal(libc.close(was) + libc.close(fd), 0)
+    assert_equal(libc.unlink(path.as_c_string_span()), 0)
+
+
+def test_messages() raises:
+    var pair = Array[c_int, 2](fill=0)
+    assert_equal(libc.socketpair(AF_UNIX, STREAM, 0, pair.unsafe_ptr()), 0)
+    var data = [UInt8(1), UInt8(2), UInt8(3)]
+    assert_equal(libc.send(pair[0], data.unsafe_ptr(), 3, 0), 3)
+    var back = Array[UInt8, 8](fill=0)
+    var iov: Array[Int, 2] = [Int(back.unsafe_ptr()), 8]
+    # `msg_iov` and its count are the third and fourth words.
+    var msg = Array[Int, 7](fill=0)
+    msg[2] = Int(iov.unsafe_ptr())
+    msg[3] = 1
+    assert_equal(libc.recvmsg(pair[1], msg.unsafe_ptr(), 0), 3)
+    assert_equal(back[2], 3)
+    _ = iov
+
+    var path = _path("sent")
+    var file = libc.open(path.as_c_string_span(), O_CREAT_RDWR, c_int(0o600))
+    assert_equal(libc.write(file, data.unsafe_ptr(), 3), 3)
+    var length: Int64 = 0
+    comptime if LINUX:
+        assert_equal(libc.lseek(file, 0, 0), 0)
+        assert_equal(libc.sendfile(pair[0], file, 1), 1)
+        length = 1
+        assert_equal(libc.sendfile(pair[0], file, Pointer(to=length), 8), 2)
+        assert_equal(length, 3)
+        assert_equal(libc.recv(pair[1], back.unsafe_ptr(), 8, 0), 3)
+    else:
+        assert_equal(libc.sendfile(file, pair[0], 1, Pointer(to=length), 0), 0)
+        assert_equal(length, 2)
+        assert_equal(libc.recv(pair[1], back.unsafe_ptr(), 8, 0), 2)
+        assert_equal(back[0], 2)
+    assert_equal(libc.close(file), 0)
+    assert_equal(libc.unlink(path.as_c_string_span()), 0)
+    assert_equal(libc.close(pair[0]) + libc.close(pair[1]), 0)
+
+
+def test_system_details() raises:
+    var name = Array[UInt8, 1280](fill=0)
+    assert_equal(libc.uname(name.unsafe_ptr()), 0)
+    assert_equal(
+        String(unsafe_from_utf8_ptr=name.unsafe_ptr()),
+        "Linux" if LINUX else "Darwin",
+    )
+    var symbol = String("malloc")
+    guard case .some(address) = libc.dlsym(symbol.as_c_string_span()) else:
+        raise Error("dlsym")
+    var info = Array[Int, 4](fill=0)
+    assert_true(libc.dladdr(address, info.unsafe_ptr()) != 0)
+    assert_true(info[0] != 0)
+
+    var page = Int(libc.getpagesize())
+    var map = libc.mmap(UInt(page), 3, MAP_ANON_SHARED, -1, 0)
+    assert_true(Int(map) != -1)
+    assert_equal(libc.madvise(map, UInt(page), 3), 0)  # MADV_WILLNEED
+    assert_equal(libc.mprotect(map, UInt(page), 1), 0)
+    assert_equal(libc.munmap(map, UInt(page)), 0)
+
+    comptime if LINUX:
+        assert_equal(libc.prctl(3), 1)  # PR_GET_DUMPABLE
+        assert_equal(libc.prctl(4, c_ulong(1)), 0)
+    else:
+        var ratio = Array[c_uint, 2](fill=0)
+        assert_equal(libc.mach_timebase_info(ratio.unsafe_ptr()), 0)
+        assert_true(ratio[0] > 0 and ratio[1] > 0)
+        var ticks = libc.mach_absolute_time()
+        assert_true(libc.mach_absolute_time() >= ticks)
+        assert_true(libc.clock_gettime_nsec_np(6) > 0)  # CLOCK_MONOTONIC
+        # No port for no exceptions: EXCEPTION_DEFAULT, THREAD_STATE_NONE.
+        assert_equal(
+            libc.task_set_exception_ports(libc.task_self_trap(), 0, 0, 1, 5), 0
+        )
+        # QOS_CLASS_DEFAULT.
+        assert_equal(libc.pthread_set_qos_class_self_np(0x15, 0), 0)
+
+
+def test_semaphores() raises:
+    var name = String("/libc-mojo-", libc.getpid())
+    var n = name.as_c_string_span()
+    var O_CREAT = c_int(0o100 if LINUX else 0x200)
+    var sem = libc.sem_open(n, O_CREAT, c_int(0o600), c_int(1))
+    guard case .some(address) = sem else:
+        raise Error("sem_open")
+    assert_true(Int(address) != -1, "sem_open")
+    assert_equal(libc.sem_trywait(sem), 0)
+    assert_equal(libc.sem_trywait(sem), -1)
+    assert_equal(libc.sem_post(sem), 0)
+    assert_equal(libc.sem_trywait(sem), 0)
+    assert_equal(libc.sem_close(sem), 0)
+    assert_equal(libc.sem_unlink(n), 0)
+    assert_equal(libc.sem_unlink(n), -1)
+
+
+def _clear(value: libc.ThreadArg):
+    value[] = 0
+
+
+def _set_key(arg: libc.ThreadArg) -> libc.ThreadArg:
+    """`arg` is a key, then the byte that its destructor clears."""
+    var key = arg.unsafe_bitcast[libc.pthread_key_t]()[]
+    _ = libc.pthread_setspecific(key, arg.unsafe_offset(8))
+    return arg
+
+
+def test_thread_keys_and_signals() raises:
+    var key: libc.pthread_key_t = 0
+    assert_equal(libc.pthread_key_create(Pointer(to=key)), 0)
+    assert_false(Bool(libc.pthread_getspecific(key)))
+    var byte: UInt8 = 7
+    var p = libc.ThreadArg(unsafe_from_address=Int(Pointer(to=byte)))
+    assert_equal(libc.pthread_setspecific(key, p), 0)
+    guard case .some(got) = libc.pthread_getspecific(key) else:
+        raise Error("pthread_getspecific")
+    assert_equal(got[], 7)
+    _ = byte
+    assert_equal(libc.pthread_key_delete(key), 0)
+
+    # A thread's destructor clears the byte after the key.
+    var room: Array[UInt64, 2] = [0, 9]
+    var arg = libc.ThreadArg(unsafe_from_address=Int(room.unsafe_ptr()))
+    var second = arg.unsafe_bitcast[libc.pthread_key_t]()
+    assert_equal(libc.pthread_key_create(second, _clear), 0)
+    var thread: libc.pthread_t = 0
+    assert_equal(libc.pthread_create(Pointer(to=thread), _set_key, arg), 0)
+    assert_equal(libc.pthread_join(thread), 0)
+    assert_equal(arg.unsafe_offset(8)[], 0)
+    assert_equal(libc.pthread_key_delete(second[]), 0)
+    _ = room
+
+    # Signal 0 only checks that the thread is there.
+    assert_equal(libc.pthread_kill(libc.pthread_self(), 0), 0)
+    assert_equal(libc.raise_(0), 0)
+    var usr1 = c_int(10 if LINUX else 30)
+    var set = Array[UInt64, 16](fill=0)
+    set[0] = UInt64(1) << UInt64(usr1 - 1)
+    var old = Array[UInt64, 16](fill=0)
+    var block = c_int(0 if LINUX else 1)
+    var unblock = c_int(1 if LINUX else 2)
+    assert_equal(libc.pthread_sigmask(block, set.unsafe_ptr()), 0)
+    comptime if LINUX:
+        # Blocked, so it waits to be read.
+        var fd = libc.signalfd(-1, set.unsafe_ptr(), 0)
+        assert_true(fd >= 0)
+        assert_equal(libc.raise_(usr1), 0)
+        var signal = Array[c_uint, 32](fill=0)
+        assert_equal(libc.read(fd, signal.unsafe_ptr(), 128), 128)
+        assert_equal(signal[0], c_uint(usr1))
+        assert_equal(libc.close(fd), 0)
+        var event = libc.eventfd(0, 0)
+        assert_equal(libc.eventfd_write(event, 5), 0)
+        var count: UInt64 = 0
+        assert_equal(libc.read(event, Pointer(to=count), 8), 8)
+        assert_equal(count, 5)
+        assert_equal(libc.close(event), 0)
+    else:
+        # EVFILT_USER, added and triggered, on a 48-byte event.
+        var kq = libc.kqueue()
+        var event = Array[UInt64, 6](fill=0)
+        event[0] = 1
+        event[1] = 0xFFF6 | 0x1 << 16 | 0x01000000 << 32
+        var out = Array[UInt64, 6](fill=0)
+        assert_equal(
+            libc.kevent64(
+                kq,
+                Optional(event.unsafe_ptr()),
+                1,
+                Optional(out.unsafe_ptr()),
+                1,
+                0,
+                Optional[ImmPointer[UInt8, ImmUnsafeUntrackedOrigin]](None),
+            ),
+            1,
+        )
+        assert_equal(out[0], 1)
+        assert_equal(libc.close(kq), 0)
+    assert_equal(
+        libc.pthread_sigmask(unblock, set.unsafe_ptr(), old.unsafe_ptr()), 0
+    )
+    assert_equal(old[0] & 0xFFFFFFFF, set[0])
+
+    # A timer far away, then none. `it_value`'s seconds are the third word.
+    var timer: Array[Int64, 4] = [0, 0, 100, 0]
+    assert_equal(libc.setitimer(0, timer.unsafe_ptr()), 0)
+    timer[2] = 0
+    var before = Array[Int64, 4](fill=0)
+    assert_equal(libc.setitimer(0, timer.unsafe_ptr(), before.unsafe_ptr()), 0)
+    assert_true(before[2] > 90)
+
+    # A signal stack: the address, then its size and flags in either order.
+    comptime BYTES = 65536
+    var memory = List[UInt8](length=BYTES, fill=0)
+    var stack = Array[Int, 3](fill=0)
+    stack[0] = Int(memory.unsafe_ptr())
+    stack[2 if LINUX else 1] = BYTES
+    var was = Array[Int, 3](fill=0)
+    assert_equal(libc.sigaltstack(stack.unsafe_ptr(), was.unsafe_ptr()), 0)
+    # Back to what the runtime had.
+    assert_equal(libc.sigaltstack(was.unsafe_ptr()), 0)
+    _ = memory^
+
+
+def test_spawning_on_path() raises:
+    var out = _path("spawned")
+    var dir = String("/")
+    var shell = String("sh")
+    var flag = String("-c")
+    var script = String("pwd; echo err >&2")
+    var argv: Array[Int, 4] = [
+        Int(shell.as_c_string_span().ptr()),
+        Int(flag.as_c_string_span().ptr()),
+        Int(script.as_c_string_span().ptr()),
+        0,
+    ]
+    var envp = Array[Int, 1](fill=0)
+    var attr = Array[UInt64, 42](fill=0)
+    var actions = Array[UInt64, 10](fill=0)
+    var a = actions.unsafe_ptr()
+    assert_equal(libc.posix_spawnattr_init(attr.unsafe_ptr()), 0)
+    assert_equal(libc.posix_spawn_file_actions_init(a), 0)
+    assert_equal(
+        libc.posix_spawn_file_actions_addopen(
+            a, 1, out.as_c_string_span(), O_CREAT_RDWR, 0o600
+        ),
+        0,
+    )
+    assert_equal(libc.posix_spawn_file_actions_adddup2(a, 1, 2), 0)
+    assert_equal(libc.posix_spawn_file_actions_addclose(a, 0), 0)
+    assert_equal(
+        libc.posix_spawn_file_actions_addchdir_np(a, dir.as_c_string_span()), 0
+    )
+    var pid: c_int = 0
+    assert_equal(
+        libc.posix_spawnp(
+            Pointer(to=pid),
+            shell.as_c_string_span(),
+            a,
+            attr.unsafe_ptr(),
+            argv.unsafe_ptr(),
+            envp.unsafe_ptr(),
+        ),
+        0,
+    )
+    _ = (shell, flag, script)
+    var status: c_int = -1
+    assert_equal(libc.waitpid(pid, Pointer(to=status), 0), pid)
+    assert_equal(status, 0)
+    assert_equal(libc.posix_spawn_file_actions_destroy(a), 0)
+    assert_equal(libc.posix_spawnattr_destroy(attr.unsafe_ptr()), 0)
+    with open(out, "r") as f:
+        assert_equal(f.read(), "/\nerr\n")
+    assert_equal(libc.unlink(out.as_c_string_span()), 0)
+
+    # `exit`, in a child.
+    var child = libc.fork()
+    if child == 0:
+        libc.exit(3)
+    assert_equal(libc.waitpid(child, Pointer(to=status), 0), child)
+    assert_equal(status >> 8, 3)
+
+
+def test_old_module_paths() raises:
+    """Paths that worked in 0.1.3: this fails to compile if one is gone."""
+    from libc.process import dlsym, getauxval, gethostname  # noqa
+    from libc.process import sched_getaffinity, setenv  # noqa
+    from libc.process import sched_setaffinity, strerror  # noqa
+    from libc.process import strtod, sysconf  # noqa
+    from libc.process import sysctlbyname, system  # noqa
+    from libc.pthread import sched_yield  # noqa
+
+    assert_equal(sched_yield(), 0)
+    assert_true(sysconf(NPROCESSORS) > 0)
+
+
 def test_the_rest() raises:
     var text = String("2.5e3x")
     assert_equal(libc.strtod(text.as_c_string_span()), 2500)

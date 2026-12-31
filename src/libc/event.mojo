@@ -1,5 +1,5 @@
-"""Readiness: sys/epoll.h, sys/eventfd.h and sys/timerfd.h (Linux), and
-sys/event.h (macOS)."""
+"""Readiness: sys/epoll.h, sys/eventfd.h, sys/timerfd.h and
+sys/signalfd.h (Linux), and sys/event.h (macOS)."""
 
 from std.ffi import c_int, c_uint, external_call
 from std.sys.info import CompilationTarget
@@ -99,3 +99,47 @@ def kevent[
     return external_call["kevent", c_int](
         kq, changes, nchanges, events, nevents, timeout
     )
+
+
+@inline(.always)
+def kevent64[
+    C: AnyType,
+    E: AnyType,
+    T: AnyType,
+    co: ImmOrigin,
+    eo: MutOrigin,
+    to: ImmOrigin,
+    //,
+](
+    kq: c_int,
+    changes: Optional[ImmPointer[C, co]],
+    nchanges: c_int,
+    events: Optional[MutPointer[E, eo]],
+    nevents: c_int,
+    flags: c_uint,
+    timeout: Optional[ImmPointer[T, to]],
+) -> c_int:
+    """`kevent64(2)`, macOS only: `kevent` with 48-byte events, `struct
+    kevent64_s`."""
+    comptime assert CompilationTarget.is_macos(), "kevent64 is only on macOS"
+    return external_call["kevent64", c_int](
+        kq, changes, nchanges, events, nevents, flags, timeout
+    )
+
+
+@inline(.always)
+def eventfd_write(fd: c_int, value: UInt64) -> c_int:
+    comptime assert (
+        CompilationTarget.is_linux()
+    ), "eventfd_write is only on Linux"
+    return external_call["eventfd_write", c_int](fd, value)
+
+
+@inline(.always)
+def signalfd[
+    T: AnyType, //
+](fd: c_int, mask: ImmPointer[T, _], flags: c_int) -> c_int:
+    """`signalfd(2)`, Linux only. An `fd` of -1 makes a new one. `mask` is a
+    `sigset_t`, 128 bytes."""
+    comptime assert CompilationTarget.is_linux(), "signalfd is only on Linux"
+    return external_call["signalfd", c_int](fd, mask, flags)

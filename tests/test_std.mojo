@@ -8,7 +8,7 @@ new import paths when the compiler version moves. The package itself doesn't.
 """
 
 import libc
-from std.ffi import CStringSpan, c_char, c_int, c_uint
+from std.ffi import CStringSpan, c_char, c_int, c_uint, c_ulong, get_errno
 from std.net._sys import unix
 from std.os import (
     chdir,
@@ -16,8 +16,12 @@ from std.os import (
     getuid,
     link,
     listdir,
+    lstat,
+    mkdir,
     remove,
+    rmdir,
     setenv,
+    stat,
     symlink,
 )
 from std.pathlib import cwd
@@ -26,7 +30,7 @@ from std.sys import _libc as std_libc
 from std.sys._libc_errno import ErrNo
 from std.sys.info import CompilationTarget
 from std.sys.libc import _pthread
-from std.time import sleep
+from std.time import perf_counter_ns, sleep
 
 # Untracked, so that one buffer can be passed for every argument.
 comptime Bytes = MutPointer[UInt8, MutUnsafeUntrackedOrigin]
@@ -70,14 +74,26 @@ def ours(p: Bytes, mut s: String) raises -> Int:
     n += Int(libc.setenv(z, z, i)) + Int(Bool(libc.getenv(z)))
     n += Int(libc.link(z, z))
     n += Int(Bool(libc.dlsym(f, z)))
+    n += Int(libc.mkdir(z, 0) + libc.rmdir(z)) + Int(libc.lseek(i, 0, i))
+    n += Int(
+        libc.stat(z, p) + libc.lstat(z, p) + libc.posix_spawnp(p, z, p, p, p, p)
+    )
+    if case .some(dir) = libc.opendir(z):
+        n += Int(Bool(libc.readdir(dir))) + Int(libc.closedir(dir))
+    n += Int(libc.errno_location()[])
+    libc.free(p)
+    if n == 54321:
+        libc.exit(1)
     comptime if CompilationTarget.is_linux():
         n += Int(libc.accept4(i, i) + libc.accept4(i, p, q, i))
         n += Int(libc.epoll_create1(i) + libc.epoll_ctl(i, i, i, p))
         n += Int(libc.epoll_wait(i, p, i, i) + libc.eventfd(1, i))
         n += Int(libc.timerfd_create(i, i) + libc.timerfd_settime(i, i, p))
         n += Int(libc.timerfd_settime(i, i, p, p))
+        n += Int(libc.prctl(i, c_ulong(1)))
     else:
         n += Int(libc.kqueue() + libc.sysctlbyname(z, p, p))
+        n += Int(libc.clock_gettime_nsec_np(i))
         n += Int(libc.kevent(i, Optional(p), i, Optional(p), i, Optional(p)))
     if n == 12345:
         libc._exit(1)
@@ -104,11 +120,26 @@ def theirs(p: Bytes, mut s: String) raises -> Int:
     chdir(s)
     symlink(s, s)
     n += getuid() + getenv(s).byte_length()
+    mkdir(s)
+    rmdir(s)
+    n += stat(s).st_size + lstat(s).st_size + Int(perf_counter_ns())
+    with open(s, "r") as file:
+        n += Int(file.seek(0))
+    n += Int(get_errno().value)
+    std_libc.free(v)
+    if n == 54321:
+        std_libc.exit(1)
     var text = p.unsafe_bitcast[c_char]()
     n += Int(Bool(std_libc.realpath(s.as_c_string_span(), text)))
     n += Int(Bool(std_libc.dlsym(f, text)))
     var argv = p.unsafe_bitcast[Optional[ImmPointer[c_char, ImmStaticOrigin]]]()
     n += Int(std_libc.execvp(text, argv))
+    var spans = p.unsafe_bitcast[Optional[CStringSpan[ImmStaticOrigin]]]()
+    n += Int(
+        std_libc.posix_spawnp(
+            q, s.as_c_string_span(), spans, std_libc._get_environ()
+        )
+    )
     n += Int(std_libc.setrlimit(i, p.unsafe_bitcast[std_libc.rlimit]()))
     n += Int(std_libc.close(i) + std_libc.dup(i) + std_libc.dup2(i, i))
     n += Int(std_libc.pipe(q) + std_libc.fcntl(i, i, i))
@@ -153,7 +184,7 @@ def theirs(p: Bytes, mut s: String) raises -> Int:
         var ev = p.unsafe_bitcast[_epoll.epoll_event]()
         n += Int(_epoll.epoll_ctl(i, i, i, Optional(ev)))
         n += Int(_epoll.epoll_wait(i, ev, i, i) + std_libc.eventfd(1, i))
-        n += Int(std_libc.timerfd_create(i, i))
+        n += Int(std_libc.timerfd_create(i, i) + std_libc.prctl(i, 1))
         var its = p.unsafe_bitcast[std_libc.itimerspec]()
         n += Int(std_libc.timerfd_settime(i, i, its, Optional(its)))
     else:
