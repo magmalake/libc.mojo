@@ -7,7 +7,6 @@ from std.ffi import (
     c_long,
     c_pid_t,
     c_uint,
-    c_ulong,
     external_call,
 )
 from std.sys.info import CompilationTarget
