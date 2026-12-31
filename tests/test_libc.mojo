@@ -672,6 +672,52 @@ def test_more_system() raises:
     assert_equal(libc.pthread_attr_destroy(attr.unsafe_ptr()), 0)
 
 
+def test_environment() raises:
+    var name = String("LIBC_MOJO_TEST")
+    var value = String("seven")
+    assert_false(Bool(libc.getenv(name.as_c_string_span())), "not set yet")
+    assert_equal(
+        libc.setenv(name.as_c_string_span(), value.as_c_string_span(), 1), 0
+    )
+    guard case .some(got) = libc.getenv(name.as_c_string_span()) else:
+        raise Error("getenv found nothing")
+    assert_equal(String(unsafe_from_utf8_ptr=got), value)
+
+
+def test_terminal() raises:
+    # `c_lflag` is the fourth field: 4 bytes each on Linux, 8 on macOS.
+    comptime LFLAG = 12 if LINUX else 24
+    comptime ECHO = UInt8(8)
+    var ptmx = String("/dev/ptmx")
+    var fd = libc.open(ptmx.as_c_string_span(), c_int(2), c_int(0))
+    assert_true(fd >= 0, "open /dev/ptmx")
+    var terminal = fd
+    comptime if not LINUX:
+        # macOS has no settings to read until the other side is open. These are
+        # grantpt, unlockpt and ptsname: TIOCPTYGRANT, UNLK and GNAME.
+        var name = Array[UInt8, 128](fill=0)
+        assert_equal(libc.ioctl(fd, c_ulong(0x20007454)), 0)
+        assert_equal(libc.ioctl(fd, c_ulong(0x20007452)), 0)
+        assert_equal(libc.ioctl(fd, c_ulong(0x40807453), name.unsafe_ptr()), 0)
+        var path = String(unsafe_from_utf8_ptr=name.unsafe_ptr())
+        terminal = libc.open(path.as_c_string_span(), c_int(2), c_int(0))
+        assert_true(terminal >= 0, "open the terminal")
+    var before = Array[UInt8, 72](fill=0)
+    assert_equal(libc.tcgetattr(terminal, before.unsafe_ptr()), 0)
+    var changed = before.copy()
+    changed[LFLAG] ^= ECHO
+    assert_equal(libc.tcsetattr(terminal, 0, changed.unsafe_ptr()), 0)
+    var after = Array[UInt8, 72](fill=0)
+    assert_equal(libc.tcgetattr(terminal, after.unsafe_ptr()), 0)
+    assert_equal(after[LFLAG], before[LFLAG] ^ ECHO)
+    assert_equal(libc.close(terminal), 0)
+    comptime if not LINUX:
+        assert_equal(libc.close(fd), 0)
+    # Closed, so not a terminal.
+    assert_equal(libc.tcgetattr(terminal, after.unsafe_ptr()), -1)
+    assert_equal(libc.tcsetattr(terminal, 0, before.unsafe_ptr()), -1)
+
+
 def test_the_rest() raises:
     var text = String("2.5e3x")
     assert_equal(libc.strtod(text.as_c_string_span()), 2500)

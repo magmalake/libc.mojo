@@ -12,6 +12,7 @@ from std.ffi import CStringSpan, c_char, c_int, c_uint
 from std.net._sys import unix
 from std.os import (
     chdir,
+    getenv,
     getuid,
     link,
     listdir,
@@ -66,7 +67,7 @@ def ours(p: Bytes, mut s: String) raises -> Int:
     n += Int(libc.realpath(z, p)) + Int(libc.getcwd(p, 1))
     n += Int(libc.getuid()) + Int(libc.symlink(z, z))
     n += Int(libc.chdir(z))
-    n += Int(libc.setenv(z, z, i))
+    n += Int(libc.setenv(z, z, i)) + Int(Bool(libc.getenv(z)))
     n += Int(libc.link(z, z))
     n += Int(Bool(libc.dlsym(f, z)))
     comptime if CompilationTarget.is_linux():
@@ -102,7 +103,7 @@ def theirs(p: Bytes, mut s: String) raises -> Int:
     n += Int(setenv(s, s)) + cwd().__fspath__().byte_length()
     chdir(s)
     symlink(s, s)
-    n += getuid()
+    n += getuid() + getenv(s).byte_length()
     var text = p.unsafe_bitcast[c_char]()
     n += Int(Bool(std_libc.realpath(s.as_c_string_span(), text)))
     n += Int(Bool(std_libc.dlsym(f, text)))

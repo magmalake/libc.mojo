@@ -213,6 +213,17 @@ def sigprocmask[
 
 
 @inline(.always)
+def getenv(
+    name: CStringSpan[_],
+) -> Optional[ImmPointer[c_char, ImmUnsafeUntrackedOrigin]]:
+    """`getenv(3)`. `None` if the variable isn't set. The value belongs to the
+    environment: `setenv` can change or free it."""
+    return external_call[
+        "getenv", Optional[ImmPointer[c_char, ImmUnsafeUntrackedOrigin]]
+    ](name)
+
+
+@inline(.always)
 def setenv(
     name: CStringSpan[_], value: CStringSpan[_], overwrite: c_int
 ) -> c_int:

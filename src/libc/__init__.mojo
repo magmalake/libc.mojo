@@ -93,6 +93,7 @@ from .process import (
     execvp,
     fork,
     getauxval,
+    getenv,
     gethostname,
     getpid,
     getppid,
@@ -190,6 +191,7 @@ from .stdio import (
     fopen,
     fwrite,
 )
+from .termios import tcgetattr, tcsetattr
 from .time import (
     clock_gettime,
     nanosleep,
