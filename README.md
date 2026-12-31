@@ -36,6 +36,10 @@ pixi init app -c conda-forge -c https://conda.modular.com/max -c https://forge.m
 pixi add "mojo-compiler==1.3.0" "https://forge.mojolang.org::libc"
 ```
 
+The `modular-community` channel has an unrelated, older package that is also
+called `libc`. If your project uses that channel, list
+`https://forge.mojolang.org` before it, or pixi won't find this one.
+
 ## How a declaration is chosen
 
 1. **The standard library's**, if it has one. `tests/test_std.mojo` builds a
@@ -57,6 +61,7 @@ two of them clash, and what doesn't:
 | A pointer and an `Optional` pointer | clash |
 | Variadic or not, or the number of fixed arguments | clash |
 | Returning nothing and returning an integer | clash |
+| Attributes, which the standard library gives `free` | clash |
 | What a pointer points to, or its origin | fine |
 | `Int32` and `UInt32` | fine |
 | `Int`, `UInt` and `Int64` | fine on 64-bit platforms |
@@ -68,6 +73,8 @@ two of them clash, and what doesn't:
 - `waitpid`'s status, and the attributes of `pthread_mutex_init` and
   `pthread_cond_init`, can't be NULL, because the standard library declares
   them as plain pointers.
+- The bare `external_call["free", NoneType](p)` clashes with `libc.free`, and
+  with the standard library's `input` and `std.subprocess`.
 - It covers what several Mojo libraries already share, not all of libc.
 
 The package is Mojo source, so it works with any Mojo from 1.3.0 up, on Linux

@@ -20,13 +20,29 @@ A released declaration never changes. New ones are only added, so a package
 can depend on a range of versions.
 """
 
+from .dirent import (
+    DirPtr,
+    closedir,
+    opendir,
+    readdir,
+)
+from .dlfcn import (
+    dladdr,
+    dlsym,
+)
+from .errno import (
+    errno_location,
+)
 from .event import (
     epoll_create1,
     epoll_ctl,
     epoll_wait,
     eventfd,
+    eventfd_write,
     kevent,
+    kevent64,
     kqueue,
+    signalfd,
     timerfd_create,
     timerfd_settime,
 )
@@ -40,38 +56,58 @@ from .file import (
     dup2,
     fcntl,
     flock,
+    fstat,
+    fsync,
     ftruncate,
     getcwd,
     ioctl,
     isatty,
     link,
+    lseek,
+    lstat,
+    mkdir,
     mkdtemp,
     open,
     openat,
     pipe,
     pipe2,
+    pread,
+    pwrite,
     read,
     readlink,
     realpath,
     rename,
+    rmdir,
+    stat,
     statfs,
     statvfs,
     symlink,
     umask,
     unlink,
+    unlinkat,
     utimes,
     write,
 )
 from .mach import (
     host_processor_info,
     host_statistics64,
+    mach_absolute_time,
     mach_host_self,
+    mach_timebase_info,
     task_self_trap,
+    task_set_exception_ports,
     vm_deallocate,
+)
+from .math import (
+    exp,
+    fmod,
+    pow,
 )
 from .memory import (
     getpagesize,
+    madvise,
     mmap,
+    mprotect,
     msync,
     munmap,
 )
@@ -87,14 +123,10 @@ from .netdb import (
 from .process import (
     _exit,
     alarm,
-    dlsym,
     execv,
     execve,
     execvp,
     fork,
-    getauxval,
-    getenv,
-    gethostname,
     getpid,
     getppid,
     getrlimit,
@@ -103,27 +135,23 @@ from .process import (
     kill,
     ns_get_environ,
     ns_get_executable_path,
+    prctl,
     proc_listpids,
     proc_pidinfo,
-    sched_getaffinity,
-    sched_setaffinity,
-    setenv,
+    raise_,
     setpgid,
     setpriority,
     setrlimit,
     sigaction,
+    sigaltstack,
     signal,
     sigprocmask,
-    strerror,
-    strtod,
     syscall,
-    sysconf,
-    sysctlbyname,
-    system,
     wait4,
     waitpid,
 )
 from .pthread import (
+    KeyDestructor,
     StartRoutine,
     ThreadArg,
     pthread_attr_destroy,
@@ -139,15 +167,39 @@ from .pthread import (
     pthread_create,
     pthread_detach,
     pthread_getaffinity_np,
+    pthread_getspecific,
     pthread_join,
+    pthread_key_create,
+    pthread_key_delete,
+    pthread_kill,
     pthread_mutex_destroy,
     pthread_mutex_init,
     pthread_mutex_lock,
     pthread_mutex_trylock,
     pthread_mutex_unlock,
     pthread_self,
+    pthread_set_qos_class_self_np,
     pthread_setaffinity_np,
+    pthread_setspecific,
+    pthread_sigmask,
+)
+from .random import (
+    arc4random_buf,
+    getentropy,
+    getrandom,
+)
+from .sched import (
+    sched_getaffinity,
+    sched_setaffinity,
     sched_yield,
+)
+from .semaphore import (
+    SemPtr,
+    sem_close,
+    sem_open,
+    sem_post,
+    sem_trywait,
+    sem_unlink,
 )
 from .socket import (
     accept,
@@ -159,10 +211,13 @@ from .socket import (
     getsockopt,
     listen,
     poll,
+    readv,
     recv,
     recvfrom,
     recvmmsg,
+    recvmsg,
     send,
+    sendfile,
     sendmmsg,
     sendmsg,
     sendto,
@@ -174,7 +229,11 @@ from .socket import (
 )
 from .spawn import (
     posix_spawn,
+    posix_spawn_file_actions_addchdir_np,
+    posix_spawn_file_actions_addclose,
+    posix_spawn_file_actions_adddup2,
     posix_spawn_file_actions_addinherit_np,
+    posix_spawn_file_actions_addopen,
     posix_spawn_file_actions_destroy,
     posix_spawn_file_actions_init,
     posix_spawnattr_destroy,
@@ -182,20 +241,64 @@ from .spawn import (
     posix_spawnattr_setflags,
     posix_spawnattr_setsigdefault,
     posix_spawnattr_setsigmask,
+    posix_spawnp,
 )
 from .stdio import (
     FilePtr,
     fclose,
+    feof,
     fflush,
+    fgetc,
     fileno,
     fopen,
+    fread,
+    fseek,
+    ftell,
     fwrite,
+    getchar,
 )
-from .termios import tcgetattr, tcsetattr
+from .stdlib import (
+    aligned_alloc,
+    calloc,
+    exit,
+    free,
+    getenv,
+    malloc,
+    setenv,
+    strtod,
+    system,
+)
+from .string import (
+    memcmp,
+    memcpy,
+    memmove,
+    memset,
+    strerror,
+    strlen,
+)
+from .system import (
+    getauxval,
+    gethostname,
+    sysconf,
+    sysctlbyname,
+    uname,
+)
+from .termios import (
+    tcgetattr,
+    tcsetattr,
+)
 from .time import (
     clock_gettime,
+    clock_gettime_nsec_np,
     nanosleep,
+    setitimer,
     time,
     usleep,
 )
-from .types import nfds_t, off_t, pthread_t, socklen_t
+from .types import (
+    nfds_t,
+    off_t,
+    pthread_key_t,
+    pthread_t,
+    socklen_t,
+)

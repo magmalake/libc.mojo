@@ -3,6 +3,13 @@
 ## Unreleased
 
 - Added `getenv`, `tcgetattr` and `tcsetattr`.
+- Added the other C functions that packages on Mojo Forge declare themselves:
+  `malloc` and `free`, `memcpy` and its relatives, random bytes, `stat`,
+  directories, `pread` and `pwrite`, more of `stdio.h`, semaphores, thread keys
+  and signal masks, `recvmsg`, `sendfile`, `signalfd`, `kevent64`,
+  `posix_spawnp` with its file actions, and others.
+- Functions are in modules named after their C headers. `libc.<name>` and the
+  module paths of 0.1.3 still work.
 
 ## 0.1.3 - 2026-12-26
 
