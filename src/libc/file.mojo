@@ -246,7 +246,12 @@ def pwrite[
 
 @inline(.always)
 def lseek(fd: c_int, offset: off_t, whence: c_int) -> off_t:
-    return external_call["lseek", off_t](Int(fd), offset, Int(whence))
+    # The standard library passes a struct that holds the descriptor, which is
+    # 32 bits on Linux and widened to 64 on macOS.
+    comptime if CompilationTarget.is_linux():
+        return external_call["lseek", off_t](fd, offset, Int(whence))
+    else:
+        return external_call["lseek", off_t](Int(fd), offset, Int(whence))
 
 
 @inline(.always)
