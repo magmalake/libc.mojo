@@ -1,5 +1,7 @@
 # libc.mojo
 
+[![Used by](https://mojourney.dev/badge/magmalake/libc.mojo/used-by.svg)](https://mojourney.dev/repos/magmalake/libc.mojo#used-by)
+
 C library functions for Mojo, each declared once, so that packages which call
 the same C functions can be used in one program.
 
